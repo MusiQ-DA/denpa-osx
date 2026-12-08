@@ -82,4 +82,11 @@
         <Error Condition="'$(OPENSSL_ROOT_DIR)' == '' or !Exists('$(OPENSSL_ROOT_DIR)/lib/libssl.a')" Text="OPENSSL_ROOT_DIR に、NDK で組んだ OpenSSL の置き場 (lib/libssl.a と include/) を渡してください" />
     </Target>
 
+
+    <!-- フォークの変更: Intel Mac の Ventura (macOS 13) でも動くようにする。
+         .NET 11 の Native AOT は既定で minos 14.0 を刻むが、使う API は 13 以前で足りるので、
+         osx-x64 のリンク時だけ platform_version を 13.0 に下げる (公式は osx-x64 自体を配っていない)。 -->
+    <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
+        <LinkerArg Include="-Wl,-platform_version,macos,13.0,27.2" />
+    </ItemGroup>
 </Project>
