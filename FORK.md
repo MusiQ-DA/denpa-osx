@@ -31,13 +31,15 @@
 
 ## 入れ方 (Intel Mac)
 
-本体 (サーバ) には Intel 版が無いので、エージェントだけを入れて、別マシンで動く denpa 本体と組にします。
-
 ```
-curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx-x64/osx-x64-ventura/install.sh | sudo bash -s -- --agent-only
+curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx-x64/osx-x64-ventura/install.sh | sudo bash
 ```
 
-- install.sh の取得先 (REPO) はこのフォークになっていて、リリース `v2.72.1-x64.1` の
-  `denpa-agent-2.72.1-x64.1-darwin-x64.tar.gz` (denpa-agent / denpa-tray ともに x86_64・minos 13.0) を取ります。
+- install.sh の取得先 (REPO) はこのフォークになっていて、リリース `v2.72.1-x64.1` から
+  エージェントと本体の darwin-x64 tarball を取ります。本体は別マシンで動かし、
+  エージェントだけ入れるなら末尾に `--agent-only` を付けます。
+- 本体 (サーバ) の tarball は、app・フォント・mpeg2 デコーダは公式 arm64 版の流用で、
+  bun (公式 1.4.5 の darwin-x64) と ffmpeg / ffprobe (evermeet.cx の 9.1 x86_64) だけを
+  差し替えたものです。ffmpeg の AV1 エンコーダは libaom で、公式の SVT-AV1 とは異なります。
 - トレイの「更新」は本家を見に行くので使わず、上の 1 行を流し直してください。
 - ASICEN 系の子バイナリ (denpa-asicen) は tarball に含めていないので、ASICEN 系チューナーは対象外です。
