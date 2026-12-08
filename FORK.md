@@ -28,3 +28,16 @@
 ## ライセンス
 
 本家と同じ AGPL-3.0 (LICENSE を参照)。変更点は上記のとおり明示しています。
+
+## 入れ方 (Intel Mac)
+
+本体 (サーバ) には Intel 版が無いので、エージェントだけを入れて、別マシンで動く denpa 本体と組にします。
+
+```
+curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx-x64/osx-x64-ventura/install.sh | sudo bash -s -- --agent-only
+```
+
+- install.sh の取得先 (REPO) はこのフォークになっていて、リリース `v2.72.1-x64.1` の
+  `denpa-agent-2.72.1-x64.1-darwin-x64.tar.gz` (denpa-agent / denpa-tray ともに x86_64・minos 13.0) を取ります。
+- トレイの「更新」は本家を見に行くので使わず、上の 1 行を流し直してください。
+- ASICEN 系の子バイナリ (denpa-asicen) は tarball に含めていないので、ASICEN 系チューナーは対象外です。

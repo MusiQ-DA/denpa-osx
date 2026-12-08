@@ -49,7 +49,10 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-REPO=danything/denpa
+# フォークの変更: 取得先を本家 danything/denpa からこのフォーク (MusiQ-DA/denpa-osx-x64) に替える。
+# バージョン解決と tarball の取得はすべて $REPO から組み立てられるので、ここを替えればフォークの
+# リリースから取るようになる。対象は Intel Mac のエージェントのみ (FORK.md を参照)。
+REPO=MusiQ-DA/denpa-osx-x64
 URL=http://localhost:3000
 GENKAN_URL=http://denpa.localhost
 DENPA_DIR="${DENPA_HOME:-$HOME/denpa}"
@@ -635,10 +638,12 @@ EOF
 # 置くものを $work/new に揃える。エージェント (bin) と、--agent-only でなければ本体 (server)。
 # $1 (バージョン) が空なら手元の tar.gz (DENPA_AGENT_TARBALL・DENPA_SERVER_TARBALL)
 mac_payload() {
+  # フォークの変更: Intel Mac では darwin-x64 の tarball を取る (本家は darwin-arm64 だけ)。
+  darch=arm64; [ "$(uname -m)" = x86_64 ] && darch=x64
   # --- エージェント本体 (GitHub のリリース) -------------------------------
   agent="${DENPA_AGENT_TARBALL:-}"
   if [ -n "$1" ]; then
-    agent="denpa-agent-${1#v}-darwin-arm64.tar.gz"
+    agent="denpa-agent-${1#v}-darwin-$darch.tar.gz"
     say "denpa-agent $1"
     curl -fsSL --retry 3 "${CURL_LIMITS[@]}" -o "$agent" "https://github.com/$REPO/releases/download/$1/$agent" \
       || die "$1 には Mac 用のエージェントがありません。Mac 用は v1.23.0 からなので、それより前のバージョンは Mac に入れられません"
@@ -655,7 +660,7 @@ mac_payload() {
     if [ -z "$server" ]; then
       v=${1:-$(version)}
       server_version=$v
-      server="denpa-${v#v}-darwin-arm64.tar.gz"
+      server="denpa-${v#v}-darwin-$darch.tar.gz"
       say "denpa $v"
       curl -fsSL --retry 3 "${CURL_LIMITS[@]}" -o "$server" "https://github.com/$REPO/releases/download/$v/$server" \
         || die "$v には Mac でそのまま動かす denpa 本体がありません。新しいバージョンを入れてください"
@@ -701,7 +706,7 @@ mac_main() {
     return 0
   fi
 
-  [ "$(uname -m)" = arm64 ] || die "対応しているのは Apple Silicon (arm64) の Mac だけです (エージェントの配布物が arm64 用だけです)"
+  [ "$(uname -m)" = arm64 ] || [ "$(uname -m)" = x86_64 ] || die "対応しているのは Apple Silicon (arm64) と Intel (x86_64) の Mac だけです"
 
   # 作業場所は /tmp の下に、その人も入れるように作る (sudo -u で docker を呼ぶとき、今いる場所を読めないと sh が警告を出す)
   work=$(mktemp -d /tmp/denpa-install.XXXXXX)
