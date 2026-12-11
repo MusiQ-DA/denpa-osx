@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   follow:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: フォークを取り出す
         uses: actions/checkout@v4
