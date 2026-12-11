@@ -49,7 +49,8 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-REPO=danything/denpa
+# フォークの変更: 取得先はこのフォーク (Intel Mac 用の tarball をここで配る)
+REPO=MusiQ-DA/denpa-osx-x64
 URL=http://localhost:3000
 GENKAN_URL=http://denpa.localhost
 DENPA_DIR="${DENPA_HOME:-$HOME/denpa}"
@@ -585,6 +586,7 @@ mac_register_server() {
     for kv in \
       "NODE_ENV=production" \
       "DENPA_VERSION=$version" \
+      "DENPA_GITHUB_API=https://api.github.com/repos/MusiQ-DA/denpa-osx-x64" \
       "DENPA_DB=$DATA/denpa.db" \
       "RAW_DIR=$MEDIA/recorded" \
       "ENCODED_DIR=$MEDIA/library" \
@@ -708,8 +710,9 @@ mac_main() {
     *) die "対応しているのは Apple Silicon (arm64) と Intel (x86_64) の Mac です (この Mac は $(uname -m))" ;;
   esac
   # エージェントとトレイは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
+  # フォークの変更: エージェントとトレイは .NET 9 で組み直して最低 macOS が 12 なので、門は bun / ffmpeg に合わせて 13 (Ventura) まで下げる
   mac_ver=$(sw_vers -productVersion)
-  [ "${mac_ver%%.*}" -ge 14 ] 2>/dev/null || die "macOS 14 (Sonoma) 以降が要ります (この Mac は $mac_ver)"
+  [ "${mac_ver%%.*}" -ge 13 ] 2>/dev/null || die "macOS 13 (Ventura) 以降が要ります (この Mac は $mac_ver)"
 
   # 作業場所は /tmp の下に、その人も入れるように作る (sudo -u で docker を呼ぶとき、今いる場所を読めないと sh が警告を出す)
   work=$(mktemp -d /tmp/denpa-install.XXXXXX)

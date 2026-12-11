@@ -8,7 +8,7 @@
         エージェントと同じ zip に入れて配る (install.ps1 が %ProgramFiles%\denpa\bin に置く)。
     -->
     <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
+        <TargetFramework>net9.0</TargetFramework>
         <!-- コンソールの窓を出さない -->
         <OutputType>WinExe</OutputType>
         <Nullable>enable</Nullable>
@@ -42,4 +42,6 @@
         <Compile Remove="make-icon.cs" />
     </ItemGroup>
 
+
+    <!-- フォークの変更: エージェントと同じく net9.0 で組む (.NET 11 は Ventura 非対応のため)。 -->
 </Project>
