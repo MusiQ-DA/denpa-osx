@@ -1,0 +1,7 @@
+name: probe-mac15
+on: workflow_dispatch
+jobs:
+  p:
+    runs-on: macos-15
+    steps:
+      - run: echo hello-from-mac
