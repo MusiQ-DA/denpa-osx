@@ -1,0 +1,117 @@
+name: 本家の新版に自動追従
+
+# 本家 (danything/denpa) の最新リリースを毎日見て、新しい版が出ていたら
+# フォークのパッチを当てて組み直し、フォークのリリースとして公開する。
+# 手順の実体は fork/apply_patches.py と build-osx-x64.sh (手元と同じもの)。
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  follow:
+    runs-on: macos-14
+    steps:
+      - name: フォークを取り出す
+        uses: actions/checkout@v4
+
+      - name: 本家の最新版と追従済みの版を比べる
+        id: cmp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          UP=$(gh api repos/danything/denpa/releases/latest --jq .tag_name)
+          BASE=$(cat fork/BASE_VERSION)
+          echo "up=$UP" >> "$GITHUB_OUTPUT"
+          if [ "$UP" = "$BASE" ]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "追従済みです ($UP)"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "本家の新版 $UP (追従済みは $BASE)"
+          fi
+
+      - name: 本家のソースを取り出す
+        if: steps.cmp.outputs.needed == true
+        uses: actions/checkout@v4
+        with:
+          repository: danything/denpa
+          ref: ${{ steps.cmp.outputs.up }}
+          path: src
+
+      - name: フォークのパッチを当てる
+        if: steps.cmp.outputs.needed == true
+        run: |
+          python3 fork/apply_patches.py tree src
+          cp build-osx-x64.sh src/
+
+      - name: .NET 9 SDK を用意する
+        if: steps.cmp.outputs.needed == true
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: エージェントとトレイを組む
+        if: steps.cmp.outputs.needed == true
+        env:
+          DOTNET: dotnet
+          TAG: ${{ steps.cmp.outputs.up }}-x64.1
+        run: |
+          cd src && ./build-osx-x64.sh
+
+      - name: 本体を取り寄せてパッチを当てる
+        if: steps.cmp.outputs.needed == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          UP="${{ steps.cmp.outputs.up }}"
+          VER="${UP#v}"
+          mkdir -p dl dist/server dist/stage
+          gh release download "$UP" -R danything/denpa -p "denpa-${VER}-darwin-x64.tar.gz" -p "denpa-${VER}-darwin-x64.tar.gz.sha256" -D dl
+          (cd dl && shasum -a 256 -c "denpa-${VER}-darwin-x64.tar.gz.sha256")
+          tar -xzf "dl/denpa-${VER}-darwin-x64.tar.gz" -C dist/server
+          python3 fork/apply_patches.py server dist/server
+
+      - name: tarball を組む
+        if: steps.cmp.outputs.needed == true
+        run: |
+          UP="${{ steps.cmp.outputs.up }}"
+          VER="${UP#v}"
+          cp src/out-x64-net9/denpa-agent src/out-x64-net9-tray/denpa-tray src/agent/Denpa.Agent/firmware/LICENCE.siano src/agent/Denpa.Agent/firmware/LICENSE.dib0700 dist/stage/
+          (cd dist/stage && tar -czf "../denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" denpa-agent denpa-tray LICENCE.siano LICENSE.dib0700)
+          (cd dist/server && tar -czf "../denpa-${VER}-x64.1-darwin-x64.tar.gz" app bun ffmpeg font licenses mpeg2)
+          (cd dist && shasum -a 256 "denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" > "denpa-agent-${VER}-x64.1-darwin-x64.tar.gz.sha256" && shasum -a 256 "denpa-${VER}-x64.1-darwin-x64.tar.gz" > "denpa-${VER}-x64.1-darwin-x64.tar.gz.sha256")
+          ls -la dist/
+
+      - name: リリースを作る
+        if: steps.cmp.outputs.needed == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          UP="${{ steps.cmp.outputs.up }}"
+          VER="${UP#v}"
+          REL="${UP}-x64.1"
+          if gh release view "$REL" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "リリース $REL は既にあります"
+            exit 0
+          fi
+          gh release create "$REL" -R "$GITHUB_REPOSITORY" \
+            --title "$REL — Intel Mac 向け (本家 $UP 追従)" \
+            --notes "本家 $UP への自動追従ビルドです。エージェントは .NET 9 で組み直してあり (最低 macOS 12.0)、Ventura でも動きます。本体は本家の darwin-x64 版に、バージョン通知をフォーク向けにするパッチ (update.js の版番号の読み方) だけを当てたものです。" \
+            "dist/denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" \
+            "dist/denpa-agent-${VER}-x64.1-darwin-x64.tar.gz.sha256" \
+            "dist/denpa-${VER}-x64.1-darwin-x64.tar.gz" \
+            "dist/denpa-${VER}-x64.1-darwin-x64.tar.gz.sha256"
+
+      - name: install.sh と追従済みの版を更新する
+        if: steps.cmp.outputs.needed == true
+        run: |
+          UP="${{ steps.cmp.outputs.up }}"
+          cp src/install.sh install.sh
+          echo "$UP" > fork/BASE_VERSION
+          git add install.sh fork/BASE_VERSION
+          git -c user.name="denpa-osx-x64 follow bot" -c user.email="musiq-da@users.noreply.github.com" commit -m "本家 $UP に自動追従 (install.sh と追従済み版の更新)"
+          git push

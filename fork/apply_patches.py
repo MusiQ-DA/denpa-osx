@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""denpa フォークのパッチを当てる (自動追従 Actions と手元の作業で共用)。
+
+使い方:
+  apply_patches.py tree <ソースツリー>   … csproj (net9.0 化) と install.sh
+  apply_patches.py server <展開済み本体> … 版番号の読み方 (通知をフォーク向けに)
+
+アンカーが見つからなければ例外で落ちる (本家側の変更に気づけるように)。
+"""
+import pathlib
+import sys
+
+FORK_REPO = "MusiQ-DA/denpa-osx-x64"
+GITHUB_API = f"https://api.github.com/repos/{FORK_REPO}"
+
+
+def patch_tree(root: pathlib.Path) -> None:
+    agent = root / "agent/Denpa.Agent/Denpa.Agent.csproj"
+    a = agent.read_text()
+    assert "<TargetFramework>net11.0</TargetFramework>" in a, "agent TFM anchor"
+    a = a.replace("<TargetFramework>net11.0</TargetFramework>",
+                  "<TargetFramework>net9.0</TargetFramework>", 1)
+    note = """
+    <!-- フォークの変更: 対象フレームワークは net9.0。.NET 11 は macOS 13 (Ventura) が
+         サポート対象外なので、Ventura を正式にサポートする .NET 9 で組む (公式の
+         darwin-x64 バイナリは最低 macOS 14)。 -->
+</Project>"""
+    a = a.rstrip()
+    assert a.endswith("</Project>")
+    a = a[: -len("</Project>")] + note + "\n"
+    agent.write_text(a)
+
+    tray = root / "tray/Denpa.Tray/Denpa.Tray.csproj"
+    t = tray.read_text()
+    assert "<TargetFramework>net11.0</TargetFramework>" in t, "tray TFM anchor"
+    t = t.replace("<TargetFramework>net11.0</TargetFramework>",
+                  "<TargetFramework>net9.0</TargetFramework>", 1)
+    tnote = """
+    <!-- フォークの変更: エージェントと同じく net9.0 で組む (.NET 11 は Ventura 非対応のため)。 -->
+</Project>"""
+    t = t.rstrip()
+    assert t.endswith("</Project>")
+    t = t[: -len("</Project>")] + tnote + "\n"
+    tray.write_text(t)
+
+    sh = root / "install.sh"
+    s = sh.read_text()
+    assert "\nREPO=danything/denpa\n" in s, "REPO anchor"
+    s = s.replace("\nREPO=danything/denpa\n",
+                  f"\n# フォークの変更: 取得先はこのフォーク (Intel Mac 用の tarball をここで配る)\nREPO={FORK_REPO}\n", 1)
+    old_gate = """  # エージェントとトレイは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
+  mac_ver=$(sw_vers -productVersion)
+  [ "${mac_ver%%.*}" -ge 14 ] 2>/dev/null || die "macOS 14 (Sonoma) 以降が要ります (この Mac は $mac_ver)\""""
+    assert old_gate in s, "gate anchor"
+    new_gate = """  # エージェントとトレイは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
+  # フォークの変更: エージェントとトレイは .NET 9 で組み直して最低 macOS が 12 なので、門は bun / ffmpeg に合わせて 13 (Ventura) まで下げる
+  mac_ver=$(sw_vers -productVersion)
+  [ "${mac_ver%%.*}" -ge 13 ] 2>/dev/null || die "macOS 13 (Ventura) 以降が要ります (この Mac は $mac_ver)\""""
+    s = s.replace(old_gate, new_gate, 1)
+    old_env = """      "DENPA_VERSION=$version" \\"""
+    assert old_env in s, "env anchor"
+    new_env = """      "DENPA_VERSION=$version" \\
+      "DENPA_GITHUB_API=""" + GITHUB_API + """\" \\"""
+    s = s.replace(old_env, new_env, 1)
+    sh.write_text(s)
+    print("tree patches OK")
+
+
+def patch_server(root: pathlib.Path) -> None:
+    chunk = root / "app/build/server/chunks/update.js"
+    s = chunk.read_text()
+    old = r"/^v?(\d+)\.(\d+)\.(\d+)$/"
+    assert s.count(old) == 1, "update.js regex anchor"
+    # フォークの版番号 (v2.76.0-x64.1 のような後ろ付き) も読めるようにする。
+    # これが無いと版番号の比較が無効になり、通知が永遠に出ない。
+    s = s.replace(old, r"/^v?(\d+)\.(\d+)\.(\d+)(?:-.*)?$/", 1)
+    chunk.write_text(s)
+    print("server patch OK")
+
+
+if __name__ == "__main__":
+    mode, path = sys.argv[1], pathlib.Path(sys.argv[2])
+    if mode == "tree":
+        patch_tree(path)
+    elif mode == "server":
+        patch_server(path)
+    else:
+        raise SystemExit(f"unknown mode: {mode}")
