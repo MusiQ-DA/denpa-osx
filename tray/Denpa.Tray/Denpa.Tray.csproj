@@ -8,7 +8,7 @@
         エージェントと同じ zip に入れて配る (install.ps1 が %ProgramFiles%\denpa\bin に置く)。
     -->
     <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
+        <TargetFramework>net9.0</TargetFramework>
         <!-- コンソールの窓を出さない -->
         <OutputType>WinExe</OutputType>
         <Nullable>enable</Nullable>
@@ -43,9 +43,5 @@
     </ItemGroup>
 
 
-    <!-- フォークの変更: エージェントと同じく、Intel Mac の Ventura (macOS 13) でも動くように
-         osx-x64 のリンク時だけ platform_version を 13.0 に下げる。 -->
-    <ItemGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
-        <LinkerArg Include="-Wl,-platform_version,macos,13.0,27.2" />
-    </ItemGroup>
+    <!-- フォークの変更: エージェントと同じく net9.0 で組む (.NET 11 は Ventura 非対応のため)。 -->
 </Project>
