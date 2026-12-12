@@ -70,6 +70,15 @@
    組み直して入れる (x64 は従来 .NET 版を配っていたが、Windows 用のコードで
    macOS では起動直後に落ちるため、本家と同じ Swift 版に替えた)。
 
+8. **BS8K の再生 (codecs 宣言と能力判定の一般化)** (`08-bs8k-playback.patch`)
+   ライブと .mmts 再生の HEVC の codecs 宣言を、固定の 4K 値 (L153) から実スト
+   リームの SPS 由来に一般化した。ライブは init セグメントから実 codecs を学習
+   して通知し、.mmts は先頭セグメントの probe 結果を使う。能力判定のプローブも
+   codecs の level を読み、8K (level 183 以上) なら 7680×4320 / 85Mbps で問い
+   合わせる。実情報が取れない場面はすべて従来の L153 に落ちるので、BS4K の挙動
+   は変わらない。SMB400 (Mirakurun-BS4K) 側のフェーズ4で実装・実証された変更の
+   引き渡し。
+
 ### 自動追従
 
 - `fork/apply_patches.py` / `.github/workflows/follow-upstream.yml`: 本家の新版への
