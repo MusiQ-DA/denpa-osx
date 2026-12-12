@@ -11,6 +11,7 @@ import { RECORDED_EXT } from "#lib/source.js";
 import { TsHead } from "#lib/ts/ts-head.js";
 
 import { time as clockOf } from "../format";
+import type { DropStats } from "../types";
 import {
   isSatellite,
   type Recording,
@@ -49,6 +50,7 @@ import { reachable, StorageUnreachable } from "./storage";
 import { placeFile } from "./storage-copy";
 import { chunks } from "./stream";
 import { parseTitle } from "./title";
+import { addDropStats, TsDropTracker } from "./ts-drops";
 import {
   expectTransport,
   openChannel,
@@ -163,6 +165,8 @@ function createRecording(reservation: Reservation): Recording {
        */
       record_from: reservation.record_from,
       record_to: reservation.record_to,
+      // 元の TS を残すかは予約から写す (フォークの独自拡張。エンコードするときは録画の値を見る)
+      keep_original: reservation.keep_original,
       audio_type: program?.audio_type ?? null,
       // 番組表の行は 24 時間で消える。録り直しのときにも要るので写しておく
       genre_detail: program?.genre_detail ?? null,
@@ -717,6 +721,11 @@ async function pump(
    * (そのときはエンコードのときに測る。`recorded-bml.ts`)。測れたら行に書いて、あとは渡さない。
    * 4K の局 (TLV) は PCR を持たないので測らない (実況のコメントは録り始める予定の時刻で合わせる。`recording.tsHeadOf`)
    */
+  /*
+   * **書く TS のドロップを数える** (フォークの独自拡張。`ts-drops.ts`)。
+   * 録り終えたときに録画の行へ書く。TLV の録画は TS ではないので数えない
+   */
+  const drops = service.transport === "ts" ? new TsDropTracker() : null;
   let measure =
     service.transport === "ts" &&
     recording.ts_head === null &&
@@ -951,6 +960,7 @@ async function pump(
               wroteProgram = true;
             written += out.byteLength;
             if (!sink.write(out)) await once(sink, "drain");
+            drops?.feed(out);
             if (measure !== null) {
               measure.feed(out);
               if (measure.head !== null) {
@@ -1032,16 +1042,39 @@ async function pump(
     return;
   }
 
-  finish(recording.id, size);
+  finish(recording.id, size, drops?.result() ?? null);
 }
 
 /** 録画完了。エンコードするならキューに積み、しないならそのまま保存先に置く */
-function finish(recordingId: number, size: number): void {
+function finish(
+  recordingId: number,
+  size: number,
+  drops: DropStats | null = null,
+): void {
   const at = now();
+  /*
+   * ドロップの数は録り終えたときに確定させる (フォークの独自拡張)。
+   * 再開をまたいだ録画は、前に書いた数へこの区間の分を足す
+   */
+  let dropStats = drops;
+  if (drops !== null) {
+    const before = orm()
+      .select({ drop_stats: recordings.drop_stats })
+      .from(recordings)
+      .where(eq(recordings.id, recordingId))
+      .get();
+    if (before?.drop_stats != null)
+      dropStats = addDropStats(before.drop_stats, drops);
+  }
   // 録り終えた時刻が入った時点で「録画済み」になる (recordings.state は生成列)
   orm()
     .update(recordings)
-    .set({ finished_at: at, ts_size: size, updated_at: at })
+    .set({
+      finished_at: at,
+      ts_size: size,
+      updated_at: at,
+      ...(dropStats === null ? {} : { drop_stats: dropStats }),
+    })
     .where(eq(recordings.id, recordingId))
     .run();
   // 字幕のインデックスは、エンコードを待ち行列に入れ終えたころに読み始める (`caption-index.ts`)

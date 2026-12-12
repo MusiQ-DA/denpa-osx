@@ -15,6 +15,11 @@ import { recordingFromForm, tsHeadOf } from "#lib/server/recording.js";
 import { lastEncodeError, recordings } from "#lib/server/schema.js";
 import { settings } from "#lib/server/settings.js";
 import { reachable } from "#lib/server/storage.js";
+import {
+  dropCheckRunning,
+  dropCheckTarget,
+  startDropCheck,
+} from "#lib/server/ts-drop-check.js";
 import { viewingOptions } from "#lib/server/viewing.js";
 import { tsPathOf } from "#lib/source.js";
 import { fromTsTime } from "#lib/ts/watch.js";
@@ -101,6 +106,28 @@ export async function load({ params, url }) {
     scene,
     /** この録画の切り抜きの数 (右の列の「この録画の切り抜き」) */
     clips: countClips({ recording: id }),
+    /**
+     * 元の TS を残すかの指定 (フォークの独自拡張)。録画の指定があればそれ、
+     * 無ければ全体設定の値と、その由来を添える
+     */
+    keepOriginal: {
+      choice: recording.keep_original,
+      effective:
+        recording.keep_original === null
+          ? settings().keepOriginal
+          : recording.keep_original === 1,
+    },
+    /**
+     * ドロップの後追い検査 (フォークの独自拡張)。数を持っていない録画で、
+     * 検査できるかと動いているかを出す。できない理由はそのまま画面に出す
+     */
+    dropCheck: (() => {
+      const target = dropCheckTarget(recording);
+      return {
+        running: dropCheckRunning(id),
+        reason: "reason" in target ? target.reason : null,
+      };
+    })(),
     /** 開いた名前が家の中か (`#lib/host.ts` の `indoorHost`)。変換するストリームの「自動」の順に効く (`ts/playback.ts` の `pickOffer`) */
     indoor: viewing.indoor,
     /**
@@ -126,6 +153,16 @@ export async function load({ params, url }) {
 }
 
 export const actions = {
+  /** ドロップの後追い検査を始める (フォークの独自拡張。裏で読み、終わると行に書く) */
+  drops: async ({ request }) => {
+    const form = await request.formData();
+    const recording = recordingFromForm(form);
+    if (recording === undefined)
+      return fail(400, { message: "録画が見つかりません" });
+    const refused = startDropCheck(recording.id);
+    if (refused !== null) return fail(409, { message: refused });
+    return { dropStarted: true };
+  },
   /** 観終わったその場で消す (末尾はたいてい CM なので、流したまま消せる。2 回押させるのは一覧と同じ) */
   delete: async ({ request, url }) => {
     const form = await request.formData();

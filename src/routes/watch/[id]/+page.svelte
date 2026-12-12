@@ -1108,6 +1108,36 @@
       <div class="small muted meta num" data-testid="watch-meta">
         {recordedDuration(rec)}・{size(rec.ts_size)}
       </div>
+      <!-- 元の TS を残すかの指定と、ドロップの数 (フォークの独自拡張) -->
+      <div class="small muted meta" data-testid="watch-keep-original">
+        元の TS: {data.keepOriginal.effective ? "残す" : "残さない"} ({data
+          .keepOriginal.choice === null
+          ? "全体設定"
+          : "この録画の指定"})
+      </div>
+      {#if rec.drop_stats !== null}
+        <div class="small muted meta num" data-testid="watch-drops">
+          ドロップ: {rec.drop_stats.events} 回・推定 {rec.drop_stats.lost}
+          パケット欠落
+        </div>
+      {:else if data.dropCheck.running}
+        <div class="small muted meta" data-testid="watch-drops-running">
+          ドロップを検査しています…
+        </div>
+      {:else if data.dropCheck.reason !== null}
+        <div class="small muted meta" data-testid="watch-drops-reason">
+          {data.dropCheck.reason}
+        </div>
+      {:else}
+        <form method="POST" action="?/drops" use:submitting>
+          <input type="hidden" name="id" value={rec.id} />
+          <button
+            type="submit"
+            class="small secondary"
+            data-testid="watch-drop-check">ドロップを検査</button
+          >
+        </form>
+      {/if}
       {#if data.clips > 0}
         <a
           class="small clips-link"
