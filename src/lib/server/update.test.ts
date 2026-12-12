@@ -28,20 +28,45 @@ const release = (tag: string, extra: Record<string, unknown> = {}) => ({
 
 describe("バージョンのタグ", () => {
   test("v 付きでも無しでも読む。プレリリースと dev は読めない", () => {
-    expect(parseVersion("v1.7.1")).toEqual([1, 7, 1]);
-    expect(parseVersion("1.10.0")).toEqual([1, 10, 0]);
+    expect(parseVersion("v1.7.1")).toEqual([1, 7, 1, 0]);
+    expect(parseVersion("1.10.0")).toEqual([1, 10, 0, 0]);
     expect(parseVersion("v2.0.0-rc1")).toBeNull();
     expect(parseVersion("dev")).toBeNull();
   });
 
   test("数で比べる (文字の並びではない)", () => {
-    expect(newer([1, 10, 0], [1, 9, 9])).toBe(true);
-    expect(newer([1, 7, 1], [1, 7, 1])).toBe(false);
-    expect(newer([1, 7, 0], [1, 7, 1])).toBe(false);
+    expect(newer([1, 10, 0, 0], [1, 9, 9, 0])).toBe(true);
+    expect(newer([1, 7, 1, 0], [1, 7, 1, 0])).toBe(false);
+    expect(newer([1, 7, 0, 0], [1, 7, 1, 0])).toBe(false);
+  });
+
+  // フォークの版は核が同じまま改訂番号 (-osx.N) だけが増える。改訂番号を
+  // 読まないと新版と分からず、通知が出ない
+  test("フォークの改訂番号も読んで比べる", () => {
+    expect(parseVersion("v2.76.1-osx.5")).toEqual([2, 76, 1, 5]);
+    expect(parseVersion("v2.76.0-x64.2")).toEqual([2, 76, 0, 2]);
+    expect(newer([2, 76, 1, 5], [2, 76, 1, 4])).toBe(true);
+    expect(newer([2, 76, 1, 5], [2, 76, 1, 0])).toBe(true);
+    expect(newer([2, 76, 1, 5], [2, 76, 1, 5])).toBe(false);
+    // 核の版が優先する (改訂番号が大きくても核が古ければ古い)
+    expect(newer([2, 76, 2, 0], [2, 76, 1, 9])).toBe(true);
+    expect(newer([2, 76, 1, 9], [2, 76, 2, 0])).toBe(false);
   });
 });
 
 describe("新しいバージョンの通知", () => {
+  test("フォークの改訂が増えれば出る。同じ・古ければ出ない", async () => {
+    config.version = "v2.76.1-osx.4";
+    expect(await checkForUpdate(github(release("v2.76.1-osx.5")))).toEqual({
+      version: "v2.76.1-osx.5",
+      url: "https://github.com/danything/denpa/releases/tag/v2.76.1-osx.5",
+    });
+    config.version = "v2.76.1-osx.5";
+    expect(await checkForUpdate(github(release("v2.76.1-osx.5")))).toBeNull();
+    expect(await checkForUpdate(github(release("v2.76.1-osx.4")))).toBeNull();
+    expect(await checkForUpdate(github(release("v2.76.1")))).toBeNull();
+  });
+
   test("向こうが新しければ出る。同じ・古ければ出ない", async () => {
     config.version = "v1.7.1";
     const gh = github(release("v1.8.0"));

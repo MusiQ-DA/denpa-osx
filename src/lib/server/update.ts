@@ -44,22 +44,32 @@ export function updateAvailable(): Available | null {
 }
 
 /**
- * `v1.7.1` → `[1, 7, 1]`。読めなければ null (`dev`、プレリリース)。
- * フォークの変更: フォークの版番号 (`v2.76.0-x64.1` のような後ろ付き) も読めるようにする。
- * これが無いと版番号の比較が無効になり、フォークの新版通知が永遠に出ない
+ * `v1.7.1` → `[1, 7, 1, 0]`。読めなければ null (`dev`、プレリリース)。
+ * フォークの変更: 4 つ目はフォークの改訂番号。フォークの版番号 (`v2.76.1-osx.5`
+ * のような、末尾が `. 数` で終わる後ろ付き) は後ろ付きの末尾の数を改訂番号として
+ * 読み、後ろ付きが無ければ 0。`v2.0.0-rc1` のような末尾が数で終わらない後ろ付きは
+ * プレリリースとして読めない (本家と同じ)。改訂番号まで読まないと、核の版が同じ
+ * フォークの改訂同士が同一視され、新版の通知が永遠に出ない
  */
-export function parseVersion(tag: string): [number, number, number] | null {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-.*)?$/.exec(tag.trim());
+export function parseVersion(
+  tag: string,
+): [number, number, number, number] | null {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-.*\.(\d+))?$/.exec(tag.trim());
   if (match === null) return null;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+  return [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+    match[4] === undefined ? 0 : Number(match[4]),
+  ];
 }
 
-/** a が b より新しいか */
+/** a が b より新しいか。核の版で比べ、同じなら改訂番号で比べる */
 export function newer(
-  a: [number, number, number],
-  b: [number, number, number],
+  a: [number, number, number, number],
+  b: [number, number, number, number],
 ): boolean {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     if (a[i] !== b[i]) return a[i]! > b[i]!;
   }
   return false;
