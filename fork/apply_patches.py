@@ -63,6 +63,10 @@ def patch_tree(root: pathlib.Path) -> None:
     new_env = """      "DENPA_VERSION=$version" \\
       "DENPA_GITHUB_API=""" + GITHUB_API + """\" \\"""
     s = s.replace(old_env, new_env, 1)
+    old_stamp = "  if grep -Eq '^[0-9]+\\.[0-9]+\\.[0-9]+$' <<<\"$version\"; then version=\"v$version\"; else version=dev; fi"
+    assert old_stamp in s, "version stamp anchor"
+    new_stamp = "  # フォークの変更: 接尾辞つきの版 (例: 2.76.0-osx.1) も版として刻む (素のままだと dev になり、更新通知が止まる)\n  if grep -Eq '^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$' <<<\"$version\"; then version=\"v$version\"; else version=dev; fi"
+    s = s.replace(old_stamp, new_stamp, 1)
     sh.write_text(s)
 
     # 版番号の読み方 (フォークの版番号も読めるように。ソースから組む経路用。

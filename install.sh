@@ -569,7 +569,8 @@ mac_register_server() {
     chmod 600 "$env_file"
   fi
   version=${1#v}
-  if grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<<"$version"; then version="v$version"; else version=dev; fi
+  # フォークの変更: 接尾辞つきの版 (例: 2.76.0-osx.1) も版として刻む (素のままだと dev になり、更新通知が止まる)
+  if grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' <<<"$version"; then version="v$version"; else version=dev; fi
   server="$PREFIX/server"
   # 一重引用符の中の $ は denpa.sh が展開する (ここでは展開しない)
   # shellcheck disable=SC2016
