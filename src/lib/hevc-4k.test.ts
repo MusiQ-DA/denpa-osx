@@ -66,7 +66,7 @@ describe("4K の HEVC を再生できるか", () => {
       {
         type: "media-source",
         video: {
-          contentType: BROADCAST_HEVC_8K,
+          contentType: 'video/mp4; codecs="hvc1.2.4.L183.B0"',
           width: 7680,
           height: 4320,
           framerate: 60000 / 1001,
@@ -82,5 +82,26 @@ describe("4K の HEVC を再生できるか", () => {
       width: 7680,
       height: 4320,
     });
+  });
+
+  test("decodingInfo には映像だけの型を渡す (音声の codec が入っていると、Chrome はデコードできても違うと答える)", async () => {
+    // 実機の Chrome の答え方を真似た相手: video の contentType に音声 (mp4a) が入っていると supported を返さない
+    const chromeLike = {
+      isTypeSupported: (type: string) =>
+        type === BROADCAST_HEVC || type === BROADCAST_HEVC_8K,
+      decodingInfo: async (config: { video: { contentType: string } }) => ({
+        supported: !config.video.contentType.includes("mp4a"),
+      }),
+    };
+    expect(await broadcastHevcPlayable(chromeLike)).toBe(true);
+    expect(await broadcastHevcPlayable(chromeLike, BROADCAST_HEVC_8K)).toBe(
+      true,
+    );
+    expect(broadcastHevcVideo(BROADCAST_HEVC).contentType).toBe(
+      'video/mp4; codecs="hvc1.2.4.L153.B0"',
+    );
+    expect(broadcastHevcVideo(BROADCAST_HEVC_8K).contentType).toBe(
+      'video/mp4; codecs="hvc1.2.4.L183.B0"',
+    );
   });
 });

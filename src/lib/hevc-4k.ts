@@ -20,9 +20,9 @@ export interface BroadcastHevcVideo {
   colorGamut: "rec2020";
 }
 
-/** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」) */
+/** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」)。型は映像だけのもの (`videoType`) */
 export const BROADCAST_HEVC_VIDEO: BroadcastHevcVideo = {
-  contentType: BROADCAST_HEVC,
+  contentType: videoType(BROADCAST_HEVC),
   width: 3840,
   height: 2160,
   framerate: 60000 / 1001,
@@ -42,7 +42,7 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
   const level = /hvc1\.\d+(?:\.\d+)?\.[LH](\d+)/.exec(codecs)?.[1];
   if (level !== undefined && Number(level) >= 183)
     return {
-      contentType: codecs,
+      contentType: videoType(codecs),
       width: 7680,
       height: 4320,
       framerate: 60000 / 1001,
@@ -51,7 +51,24 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
       transferFunction: "hlg",
       colorGamut: "rec2020",
     };
-  return { ...BROADCAST_HEVC_VIDEO, contentType: codecs };
+  return { ...BROADCAST_HEVC_VIDEO, contentType: videoType(codecs) };
+}
+
+/**
+ * **名乗った型から、映像だけの型を起こす** (`decodingInfo` の `video` に渡すもの)。
+ *
+ * 放送の型は音声 (AAC) と組だが、`video` の `contentType` に音声の codec まで入っていると、Chrome は
+ * 映像の構成として違うとみなし、デコードできる端末でも `supported` を返さない (実機の Chrome 159 で実測:
+ * 組のままでは false、映像だけにすると true で `smooth`・`powerEfficient` も true)。MSE の
+ * `isTypeSupported` は組のまま確かめる (そちらは組で通る) ので、変えるのは `decodingInfo` に渡す値だけ
+ */
+function videoType(codecs: string): string {
+  const list = /codecs="([^"]*)"/.exec(codecs)?.[1] ?? codecs;
+  const video = list
+    .split(",")
+    .map((item) => item.trim())
+    .find((item) => item.startsWith("hvc1") || item.startsWith("hev1"));
+  return video === undefined ? codecs : `video/mp4; codecs="${video}"`;
 }
 
 /** 調べるのに使うもの。ブラウザでは `MediaSource.isTypeSupported` と `navigator.mediaCapabilities.decodingInfo` */
