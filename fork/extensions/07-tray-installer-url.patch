@@ -1,0 +1,66 @@
+diff --git a/tray/Denpa.Tray.Tests/HealthTests.cs b/tray/Denpa.Tray.Tests/HealthTests.cs
+index 4fe57a07..8f14fe54 100644
+--- a/tray/Denpa.Tray.Tests/HealthTests.cs
++++ b/tray/Denpa.Tray.Tests/HealthTests.cs
+@@ -85,10 +85,10 @@ public class HealthTests
+     }
+ 
+     [Test]
+-    public async Task 更新は入れたときと同じ_install_ps1_をブラウザを開かずに流す()
++    public async Task 更新は入れたときと同じ_インストーラ_をブラウザを開かずに流す()
+     {
+         await Assert.That(Installer.Script).Contains(
+-            "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/danything/denpa/main/install.ps1))) -NoOpen");
++            "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh))) -NoOpen");
+     }
+ 
+     [Test]
+diff --git a/tray/Denpa.Tray/Health.cs b/tray/Denpa.Tray/Health.cs
+index c35ac4ca..85612b85 100644
+--- a/tray/Denpa.Tray/Health.cs
++++ b/tray/Denpa.Tray/Health.cs
+@@ -84,11 +84,12 @@ public static class Installer
+     /// <summary>
+     /// 更新に流す PowerShell。**入れたときと同じ install.ps1 の 1 行** (docs/install-windows.md)。ブラウザは開かない。
+     /// 窓は開いたままにして、録画を待っている間の表示と結果を見せる。失敗したら Enter を押すまで閉じない
++    /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx) にそろえる。本家のままだと、フォークの通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
+     /// </summary>
+     public const string Script =
+         "$ErrorActionPreference = 'Stop'\n" +
+         "try {\n" +
+-        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/danything/denpa/main/install.ps1))) -NoOpen\n" +
++        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh))) -NoOpen\n" +
+         "} catch {\n" +
+         "    Write-Host $_ -ForegroundColor Red\n" +
+         "    Read-Host '更新できませんでした。Enter で閉じます'\n" +
+diff --git a/tray/mac/Sources/DenpaTrayCore/Health.swift b/tray/mac/Sources/DenpaTrayCore/Health.swift
+index 2955abb2..cc4b53e2 100644
+--- a/tray/mac/Sources/DenpaTrayCore/Health.swift
++++ b/tray/mac/Sources/DenpaTrayCore/Health.swift
+@@ -70,11 +70,12 @@ public enum Installer {
+     /// 更新に流すシェルスクリプト (Terminal で開く .command)。入れたときと同じ install.sh の 1 行 (docs/install-mac.md)。
+     /// sudo のパスワードを聞き、録画を待つ間の表示と結果を Terminal に出す。ブラウザは開かない。
+     /// 読み込まれたら自分を消す。失敗したら Enter を押すまで閉じない
++    /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx)。本家のままだと、フォークの更新通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
+     public static let command = """
+         #!/bin/bash
+         # denpa-tray が書いた (denpa を更新するために Terminal で開く)
+         rm -f "$0"
+-        curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open || {
++        curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open || {
+           echo
+           read -r -p '更新できませんでした。Enter で閉じます'
+         }
+diff --git a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
+index 2eabe1e5..c6dbf322 100644
+--- a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
++++ b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
+@@ -71,7 +71,7 @@ final class HealthTests: XCTestCase {
+     func test更新は入れたときと同じinstall_shをブラウザを開かずにsudoで流す() {
+         XCTAssertTrue(Installer.command.hasPrefix("#!/bin/bash\n"))
+         XCTAssertTrue(Installer.command.contains(
+-            "curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open"
++            "curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open"
+         ))
+     }
+ 
