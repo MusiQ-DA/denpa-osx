@@ -14,6 +14,20 @@ export type ChannelType = "GR" | "BS" | "CS" | "CATV" | "SKY";
 /**
  * 録画の番組のうち、元の TS に映像が無かった長さ (`recordings.video_loss`。秒)。測るのは CM 検出のとき (`server/video-loss.ts`)
  */
+/**
+ * 録画のドロップを数えた結果 (`recordings.drop_stats`。フォークの独自拡張)。
+ * 録画中にサーバが TS の連続性カウンタを追って数え、元の TS が残っている録画は
+ * あとから検査しても同じ数え方で出す (`server/ts-drops.ts`)
+ */
+export interface DropStats {
+  /** 連続性カウンタが飛んだ回数 */
+  events: number;
+  /** 飛んだ幅から推定した、欠けたパケットの数 */
+  lost: number;
+  /** 数えたパケットの総数 (null パケットと、ペイロードの無いパケットは数えない) */
+  packets: number;
+}
+
 export interface VideoLoss {
   /** 映像があるはずだった長さ。番組の時刻のうち、録り始めてから録り終えるまで */
   span: number;

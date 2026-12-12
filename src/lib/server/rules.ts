@@ -1518,6 +1518,8 @@ export function applyRules(): RuleSync {
             priority: rule.priority,
             manual: false,
             encode: recording.encode,
+            // 元の TS を残すかはルールの指定を写す (フォークの独自拡張)
+            keep_original: rule.keep_original,
             state: "scheduled",
             created_at: at,
             updated_at: at,
@@ -1541,6 +1543,8 @@ export function applyRules(): RuleSync {
           rule_id: rule.id,
           priority: rule.priority,
           manual: false,
+          // 引き取るルールの指定に合わせる (フォークの独自拡張)
+          keep_original: rule.keep_original,
           name: program.name,
           description: program.description,
           start_at: program.start_at,
@@ -1600,6 +1604,8 @@ export function applyRules(): RuleSync {
               rule_id: null,
               priority: MANUAL_PRIORITY,
               claimed_from: null,
+              // ルールの指定は外す。手動予約として全体設定に従う (フォークの独自拡張)
+              keep_original: null,
               ...(fate.to === "canceled"
                 ? {
                     state: "canceled" as const,

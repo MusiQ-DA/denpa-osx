@@ -41,8 +41,14 @@ const rerecord = sql`CASE
   ELSE ${reservations.started_at}
 END`;
 
-/** 手動予約。ルール由来の予約が既にあれば手動扱いにし、優先度は 2 とルールの優先度の高いほうにする */
-export async function reserve(programId: number): Promise<Reservation> {
+/**
+ * 手動予約。ルール由来の予約が既にあれば手動扱いにし、優先度は 2 とルールの優先度の高いほうにする。
+ * `keepOriginal` は元の TS を残すか (フォークの独自拡張。null は全体設定に従う、1 は残す、0 は残さない)
+ */
+export async function reserve(
+  programId: number,
+  keepOriginal: number | null = null,
+): Promise<Reservation> {
   const program = orm()
     .select()
     .from(programs)
@@ -75,8 +81,8 @@ export async function reserve(programId: number): Promise<Reservation> {
   if (service !== undefined && !service.decodable)
     throw new Error(undecodableReason(service.type, service.transport));
   const priority = MANUAL_PRIORITY;
-  // 録画のしかたは全体で 1 つ。「エンコードするか否か」は予約時の設定を写す (録り終えたときの設定が「エンコードしない」なら、こちらが true でもエンコードしない)。
-  // エンコードの細目 (元の TS を残すか・コーデック) はエンコードするときに settings を見る
+  // 「エンコードするか否か」は予約時の設定を写す (録り終えたときの設定が「エンコードしない」なら、こちらが true でもエンコードしない)。
+  // コーデックはエンコードするときに settings を見る。元の TS を残すかは予約ごとに持つ (フォークの独自拡張)
   const encode = settings().encode;
 
   orm()
@@ -92,6 +98,7 @@ export async function reserve(programId: number): Promise<Reservation> {
       priority,
       manual: true,
       encode,
+      keep_original: keepOriginal,
       state: "scheduled",
       // 人が決めた時刻。これより後に保存したルールが引き取る (`rules.applyRules` の後勝ち)
       decided_at: at,
@@ -105,6 +112,8 @@ export async function reserve(programId: number): Promise<Reservation> {
         // ルールの優先度のほうが高ければそのまま (押して下がると、それまで勝っていた競合に黙って負ける)
         priority: sql`MAX(${reservations.priority}, excluded.priority)`,
         encode: sql`excluded.encode`,
+        // 選び直したときだけ変える。指定なし (null) で押されたら今の指定のまま
+        keep_original: sql`COALESCE(excluded.keep_original, ${reservations.keep_original})`,
         state: sql`CASE WHEN ${reservations.state} = 'canceled' THEN 'scheduled' ELSE ${reservations.state} END`,
         started_at: rerecord,
         // 取り消しを解除したので、印も消す
@@ -134,8 +143,11 @@ export async function reserveFromForm(
 ): Promise<{ programId: number } | { refused: string }> {
   const programId = parseId(form.get("programId"));
   if (programId === null) return { refused: "番組 ID が不正です" };
+  // 元の TS を残すか (フォークの独自拡張)。送られてこなければ全体設定に従う
+  const keepRaw = form.get("keepOriginal");
+  const keepOriginal = keepRaw === "1" ? 1 : keepRaw === "0" ? 0 : null;
   try {
-    await reserve(programId);
+    await reserve(programId, keepOriginal);
     return { programId };
   } catch (error) {
     return { refused: reason(error) };

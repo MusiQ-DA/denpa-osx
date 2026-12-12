@@ -182,6 +182,17 @@ import { notify } from "./webhook";
  * 720p (59.94p) の局を通すとコマ数が倍の 119.88p になっていた (本番の ffmpeg で 3 秒 180 コマが 360 コマ)。
  * 1080i はインタレの印が付いたコマなので、今までどおり解除する (確かめたのは ffmpeg で作った 1080i。実放送では確かめていない)
  */
+/**
+ * **この録画で元の TS を残すか** (フォークの独自拡張)。
+ * 録画に指定があればそれ、無ければ全体設定 (`settings.keepOriginal`)
+ */
+export function keepOriginalOf(recording: {
+  keep_original: number | null;
+}): boolean {
+  if (recording.keep_original === null) return settings().keepOriginal;
+  return recording.keep_original === 1;
+}
+
 export function deinterlace(smooth: boolean): string {
   return smooth
     ? "bwdif=deint=interlaced"
@@ -1962,10 +1973,9 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
       );
       return;
     } else {
-      // 元の TS を残すかは録画ごとではなく全体設定 (settings.keepOriginal)
       decodedBy = result.agent ?? null;
       // 取り込んだ TS (ユーザーのファイル) は置き換えない (`source.ownsTs`)。取り込みは掛かったままの TS を入れないので、ここへは来ない
-      if (settings().keepOriginal && ownsTs(recording)) {
+      if (keepOriginalOf(recording) && ownsTs(recording)) {
         // 元の TS を残す設定なら、残すのは復号できたほうだけにする。
         // 掛かったままの TS を取っておいても、あとから復号できる保証は無い
         renameSync(target, input);
@@ -2922,7 +2932,7 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
   // 落ちたコーデックがあれば元の TS は消さない (再エンコードすれば全部作り直せるように)。
   // 取り込んだ TS はユーザーのファイルなので、設定に関係なく消さない (`source.ownsTs`)
   const keep =
-    settings().keepOriginal || failure !== null || !ownsTs(recording);
+    keepOriginalOf(recording) || failure !== null || !ownsTs(recording);
   if (!keep) removeIfExists(recording.ts_path);
   orm()
     .update(recordings)

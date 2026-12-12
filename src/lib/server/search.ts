@@ -223,6 +223,7 @@ export function searchPrograms(q: string, options: SearchOptions) {
     time_from: null,
     time_to: null,
     weekdays: null,
+    keep_original: null,
     enabled: true,
     priority: 1,
     dedupe: false,

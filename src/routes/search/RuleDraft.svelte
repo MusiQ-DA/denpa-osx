@@ -112,6 +112,8 @@
   let weekdays = $state<number[]>([]);
   let dedupe = $state(true);
   let skipEarlier = $state(false);
+  /** 元の TS を残すか (フォークの独自拡張。"" は全体設定に従う、"1" は残す、"0" は残さない) */
+  let keepOriginal = $state("");
   let priority = $state(1);
   /** キーワードを手で直したか。直すまでは探した言葉に付いていく */
   let typed = false;
@@ -144,6 +146,10 @@
       weekdays = seed?.weekdays ?? [];
       dedupe = seed?.dedupe ?? true;
       skipEarlier = seed?.skip_earlier ?? false;
+      keepOriginal =
+        seed?.keep_original === null || seed?.keep_original === undefined
+          ? ""
+          : String(seed.keep_original);
       priority = seed?.priority ?? 1;
       typed = false;
       saved = null;
@@ -215,6 +221,7 @@
     if (dedupe) out.append("dedupe", "1");
     out.append("skipEarlier", "0");
     if (skipEarlier) out.append("skipEarlier", "1");
+    out.set("keepOriginal", keepOriginal);
     out.set("priority", String(priority));
     if (draft.editing !== null) out.set("edit", String(draft.editing.id));
     for (const id of ids) out.append("ids", String(id));
@@ -478,6 +485,19 @@
           bind:checked={skipEarlier}
           data-testid="rule-skip-earlier"
         />
+      </label>
+      <!-- 元の TS を残すか (フォークの独自拡張)。全体設定と違う扱いをこのルールだけに付けられる -->
+      <label class="row side-item">
+        <span>元の TS</span>
+        <select
+          name="keepOriginal"
+          bind:value={keepOriginal}
+          data-testid="rule-keep-original"
+        >
+          <option value="">全体設定に従う</option>
+          <option value="1">残す</option>
+          <option value="0">残さない</option>
+        </select>
       </label>
     </div>
     <div class="rows side-list">

@@ -46,6 +46,11 @@ interface Conditions {
   /** 前の回は録らない (`rules.skip_earlier`)。送られてこなければ null (`switchOf`) */
   skipEarlier: boolean | null;
   /**
+   * 元の TS を残すか (フォークの独自拡張)。`keepOriginal` の値そのまま
+   * (null は全体設定に従う、1 は残す、0 は残さない)。送られてこなければ undefined で、更新では触らない
+   */
+  keepOriginal: number | null | undefined;
+  /**
    * 何も入っていない。全番組に当たってディスクを埋めるので、保存はさせない。
    * 時間帯と曜日は絞り込みなので数えない (それだけではその時間の全局に当たる)
    */
@@ -110,6 +115,7 @@ export function conditionsOf(fields: Fields): Conditions {
     weekdays: slot.weekdays,
     dedupe: switchOf(fields, "dedupe"),
     skipEarlier: switchOf(fields, "skipEarlier"),
+    keepOriginal: keepOriginalOf(fields),
     empty:
       keyword === "" &&
       ids.length === 0 &&
@@ -131,6 +137,16 @@ export function conditionsOf(fields: Fields): Conditions {
 function switchOf(fields: Fields, key: string): boolean | null {
   const sent = fields.getAll(key).map(String);
   return sent.length === 0 ? null : sent.includes("1");
+}
+
+/**
+ * 元の TS を残すかの選択 (フォークの独自拡張)。値は `1` (残す)・`0` (残さない)・
+ * 空 (全体設定に従う)。欄そのものが送られてこなければ undefined
+ */
+function keepOriginalOf(fields: Fields): number | null | undefined {
+  const raw = fields.get("keepOriginal");
+  if (raw === null || raw === undefined) return undefined;
+  return raw === "1" ? 1 : raw === "0" ? 0 : null;
 }
 
 /** 優先度の上限。画面の選択肢 (0〜9) と同じ。フォームを手で組んで大きな値を送られても 9 に丸める */
@@ -178,6 +194,10 @@ function columns(conditions: Conditions) {
     time_from: conditions.timeFrom,
     time_to: conditions.timeTo,
     weekdays: conditions.weekdays,
+    // 送られてこなければ列を持たない (更新で触らない)
+    ...(conditions.keepOriginal === undefined
+      ? {}
+      : { keep_original: conditions.keepOriginal }),
   };
 }
 
@@ -201,6 +221,8 @@ export function draftRule(fields: Fields): Rule | null {
      */
     priority: rulePriority(fields),
     ...newSwitches(conditions),
+    // 送られてこなければ全体設定に従う (下見の形は列をそろえる)
+    keep_original: conditions.keepOriginal ?? null,
     source: null,
     created_at: 0,
     decided_at: 0,
@@ -248,8 +270,9 @@ export const EMPTY_RULE =
   "キーワード・局・種別・ジャンルのいずれかを指定してください";
 
 /**
- * create と update で同じもの。**エンコードのしかたは書かない。** 全体の設定で、
- * エンコードするときに読む
+ * create と update で同じもの。コーデックなどのエンコードのしかたは書かない
+ * (全体の設定で、エンコードするときに読む)。元の TS を残すかだけはルールに持つ
+ * (フォークの独自拡張)
  */
 export function ruleValues(conditions: Conditions, form: Fields) {
   return {

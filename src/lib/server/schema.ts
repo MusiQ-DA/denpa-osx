@@ -20,6 +20,7 @@ import { HW_CODECS } from "../hw";
 import {
   type ChannelType,
   DIGITAL_TV,
+  type DropStats,
   hasVideo,
   type ReservationState,
   type Transport,
@@ -114,6 +115,17 @@ const videoLoss = (value: unknown): VideoLoss | null => {
     typeof n === "number" && Number.isFinite(n) && n >= 0;
   return fine(span) && fine(lost) ? { span, lost, tail: tail === true } : null;
 };
+/** ドロップを数えた結果。形式が違ったり、数でなかったり負だったりすれば無し */
+const dropStats = (value: unknown): DropStats | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const { events, lost, packets } = value as Record<string, unknown>;
+  const fine = (n: unknown): n is number =>
+    typeof n === "number" && Number.isFinite(n) && n >= 0;
+  return fine(events) && fine(lost) && fine(packets)
+    ? { events, lost, packets }
+    : null;
+};
+
 /** {見出し: 本文}。それ以外の形式なら無し */
 const record = (value: unknown): Record<string, string> | null =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -563,6 +575,11 @@ export const rules = sqliteTable("rules", {
   skip_earlier: flag("skip_earlier")
     .notNull()
     .default(sql`0`),
+  /**
+   * **元の TS を残すか** (フォークの独自拡張)。NULL は全体設定 (`settings.keepOriginal`) に従う。
+   * 1 は残す、0 は残さない。予約を作るときに予約へ写す (`rules.applyRules`)
+   */
+  keep_original: integer("keep_original"),
   created_at: integer("created_at").notNull(),
   /**
    * **人がこのルールを最後に保存した時刻** (作る・直す。`rule-actions.ts`)。人の取り消し・手動予約 (`reservations.decided_at`)
@@ -644,12 +661,18 @@ export const reservations = sqliteTable(
       .default(sql`0`),
     /**
      * 「エンコードするか否か」は予約した時点の設定を写す (recorder が読む)。録り終えたときの設定が「エンコードしない」なら、
-     * 1 でもエンコードしない。エンコード方法の細目
-     * (元の TS を残すか・コーデック) は持たず、エンコードするときに settings を見る
+     * 1 でもエンコードしない。コーデックは持たず、エンコードするときに settings を見る。
+     * 元の TS を残すかは `keep_original` に持つ (フォークの独自拡張)
      */
     encode: flag("encode")
       .notNull()
       .default(sql`1`),
+    /**
+     * **元の TS を残すか** (フォークの独自拡張)。NULL は全体設定 (`settings.keepOriginal`) に従い、
+     * 1 は残す、0 は残さない。ルールから作る予約はルールの値を写し、手動予約は予約のときに選べる。
+     * 録り始めるときに録画へ写し、エンコードするときは録画の値を見る (`encoder.keepOriginalOf`)
+     */
+    keep_original: integer("keep_original"),
     /**
      * missed = 始まらないまま放送が終わったもの (アプリが止まっていた等)。
      * skipped = **録らないと決めたもの** (コピー禁止の番組。`scheduler.resolveConflicts`)。
@@ -749,6 +772,17 @@ export const recordings = sqliteTable(
      */
     imported_ts: text("imported_ts"),
     ts_size: integer("ts_size").notNull().default(0),
+    /**
+     * **元の TS を残すか** (フォークの独自拡張)。予約から写す。NULL は全体設定 (`settings.keepOriginal`) に従い、
+     * 1 は残す、0 は残さない。エンコードするときの実効値は `encoder.keepOriginalOf` が決める
+     */
+    keep_original: integer("keep_original"),
+    /**
+     * **ドロップを数えた結果** (フォークの独自拡張。`types.DropStats`)。録画中に数えたものは録り終えたときに書き、
+     * 拡張前に録った録画と取り込んだ TS は、元の TS が残っていれば詳細画面からあとで数え直せる (`server/ts-drops.ts`)。
+     * NULL はまだ数えていない (TLV の録画は数えない)
+     */
+    drop_stats: json("drop_stats", dropStats),
     /**
      * **エンコードしない録画と映像の無い録画を、保存先に置くのを待っている** (`recorder.placeRecorded`)。録り終えたとき、
      * 非同期のコピーを始める前に立て、置き終えたら下ろす。保存先に繋がらない間は元の TS を `RAW_DIR` に残したまま待ち、

@@ -78,6 +78,8 @@
       program.end_at > clock &&
       !program.copy_never,
   );
+  /** 元の TS を残すか (フォークの独自拡張。"" は全体設定に従う、"1" は残す、"0" は残さない) */
+  let keepOriginal = $state("");
   const primary = $derived(
     canReserve ? "reserve" : canPlay ? "play" : canWatch ? "watch" : null,
   );
@@ -139,10 +141,31 @@
 {/if}
 
 {#if canReserve}
+  <!-- 元の TS を残すかを選んでから予約する (フォークの独自拡張)。選ばなければ全体設定に従う -->
+  <span class="reserve-keep">
+    <label class="tiny muted" for="keep-original-{program.id}">元の TS</label>
+    <select
+      id="keep-original-{program.id}"
+      bind:value={keepOriginal}
+      data-testid="detail-keep-original"
+    >
+      <option value="">全体設定に従う</option>
+      <option value="1">残す</option>
+      <option value="0">残さない</option>
+    </select>
+  </span>
   <ActionButton
     action="?/reserve"
-    fields={{ programId: program.id }}
+    fields={{ programId: program.id, keepOriginal }}
     submit={onsubmit}
     testid="detail-reserve">予約</ActionButton
   >
 {/if}
+
+<style>
+  .reserve-keep {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+</style>

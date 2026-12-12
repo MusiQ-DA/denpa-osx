@@ -39,6 +39,7 @@ function rule(fields: Partial<Rule>): Rule {
     time_from: null,
     time_to: null,
     weekdays: null,
+    keep_original: null,
     enabled: true,
     priority: 2,
     dedupe: false,
