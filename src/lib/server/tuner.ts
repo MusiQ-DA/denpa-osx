@@ -316,7 +316,24 @@ export async function tunerList(
   wait?: number,
 ): Promise<TunerList> {
   const got = await get(agent, "/denpa/tuners", TUNERS, wait);
-  const tuners = got.tuners.map((tuner) => ({ ...tuner, agent: agent.id }));
+  const tuners = got.tuners.map((tuner) => ({
+    ...tuner,
+    agent: agent.id,
+    /*
+     * **null でよいキーは、無ければ null に揃える。** 形式がどこかで違えば
+     * `tolerate` は来たものをそのまま返すので、キーを省いて書く実装
+     * (Mirakurun ブリッジは `signal` を返さない) では、そのキーが undefined の
+     * まま残る。型は `TunerSignal | null` 等と言っているので、null かどうかで
+     * 振り分ける側 (`AgentTuners` の `signal !== null` 等) が undefined を
+     * 掴んで落ちる。揃えるのは境界のここだけにする
+     */
+    rank: tuner.rank ?? null,
+    device: tuner.device ?? null,
+    lnb: tuner.lnb ?? null,
+    channel: tuner.channel ?? null,
+    error: tuner.error ?? null,
+    signal: tuner.signal ?? null,
+  }));
   lastLists.set(agent.id, tuners);
   return { tuners, detected: got.detected };
 }

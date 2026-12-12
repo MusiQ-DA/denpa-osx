@@ -20,6 +20,7 @@ import {
   tsmfStreams,
   TuneError,
   TunerBusyError,
+  tunerList,
 } from "./tuner";
 
 describe("局と番組の ID", () => {
@@ -475,6 +476,56 @@ describe("openChannelStream の答えを待つ上限", () => {
         expect((error as TuneError).reason).toBe(
           "PLEX PX-MLT8PE 3-1 #0 (it930x:3-1:0) は BS を受けられません",
         );
+      },
+    );
+  });
+});
+
+/**
+ * **キーを省いて書くエージェント (Mirakurun ブリッジ) の一覧でも、null でよいキーは null に揃う。**
+ *
+ * ブリッジは種別に `BS4K` を含んで返す (形式の確認で落ち、`tolerate` が来たものを
+ * そのまま返す) うえに、`signal` のキーを返さない。揃えていなかった頃は `signal` が
+ * undefined のまま設定の「チューナー」に渡り、`signal !== null` を見てから
+ * `signal.locked` を読む画面が落ちて「ページを開けませんでした」になっていた
+ */
+describe("tunerList のキーの揃え", () => {
+  test("signal の無いチューナーは signal が null になる。種別は来たまま通る", async () => {
+    await withAgent(
+      (request) => {
+        if (new URL(request.url).pathname !== "/denpa/tuners")
+          return new Response("not found", { status: 404 });
+        return Response.json({
+          detected: false,
+          tuners: [
+            {
+              index: 0,
+              name: "SMB400",
+              // ブリッジは BS の 4K を種別にも書く。こちらの決まった値には無い
+              types: ["GR", "BS", "BS4K"],
+              disabled: false,
+              rank: 0,
+              device: "SMB400",
+              pin: "SMB400",
+              lnb: null,
+              channel: { type: "GR", channel: "T20" },
+              users: [{ use: "epg T20", priority: 3 }],
+              error: null,
+              // signal のキーは返さない
+            },
+          ],
+        });
+      },
+      async () => {
+        const { primaryAgent } = await import("./agents");
+        const { tuners } = await tunerList(primaryAgent());
+        expect(tuners).toHaveLength(1);
+        expect(tuners[0]!.signal).toBeNull();
+        expect("signal" in tuners[0]!).toBe(true);
+        // 型の上では決まった値だけのはずだが、生で通った値はそのまま残る
+        const types: readonly string[] = tuners[0]!.types;
+        expect(types).toEqual(["GR", "BS", "BS4K"]);
+        expect(tuners[0]!.channel).toEqual({ type: "GR", channel: "T20" });
       },
     );
   });
