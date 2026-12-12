@@ -1,0 +1,430 @@
+diff --git a/packages/arib/src/mmt-media.test.ts b/packages/arib/src/mmt-media.test.ts
+index 75fb84d1..4ef198f9 100644
+--- a/packages/arib/src/mmt-media.test.ts
++++ b/packages/arib/src/mmt-media.test.ts
+@@ -8,6 +8,7 @@ import {
+   ntpToClock,
+   parseMpuExtendedTimestamps,
+   parseMpuTimestamps,
++  splitAccessUnits,
+   unitTime,
+ } from "./mmt-media.js";
+ import {
+@@ -400,4 +401,160 @@ describe("MmtMediaReader", () => {
+       events.map((e) => (e.kind === "assets" ? e.assets.length : null)),
+     ).toEqual([3, 2]);
+   });
++
++  test("sample_number が来ない映像の MPU は、NAL の区切りでコマに分けて時刻を付ける", () => {
++    // SMB400 → Mirakurun 経由の実フィードは timed ヘッダーが全部 0 で、sample_number で区切れない
++    let sequence = 0;
++    const picture = (
++      mpu: number,
++      key: boolean,
++      aud: boolean,
++      whole = false,
++    ) => [
++      ...mfuPackets(
++        VIDEO,
++        mpu,
++        [
++          ...(aud ? [{ sample: 0, data: nal(35, 1) }] : []),
++          ...(key
++            ? [32, 33, 34].map((type) => ({ sample: 0, data: nal(type, 3) }))
++            : [{ sample: 0, data: nal(34, 3) }]),
++        ],
++        { aggregate: true, sequenceNumber: sequence++, rap: key },
++      ),
++      ...(whole
++        ? mfuPackets(VIDEO, mpu, [{ sample: 0, data: nal(1, 40) }], {
++            sequenceNumber: sequence++,
++          })
++        : mfuPackets(
++            VIDEO,
++            mpu,
++            [{ sample: 0, data: nal(key ? 19 : 1, 500) }],
++            {
++              fragment: 120,
++              sequenceNumber: (sequence += 5) - 5,
++            },
++          )),
++    ];
++    const events = read([
++      ...mpt(),
++      ...ip(picture(10, true, false)),
++      ...ip(picture(10, false, true)),
++      ...ip(picture(10, false, true, true)),
++      // 次の MPU の始まりで MPU 10 の最後のコマまで閉じる
++      ...ip(picture(11, true, false)),
++    ]);
++    const video = units(events).filter((e) => e.kind === "video");
++    expect(video.map((v) => v.mpuSequenceNumber)).toEqual([10, 10, 10]);
++    expect(video.map((v) => v.keyframe)).toEqual([true, false, false]);
++    expect(video.map((v) => v.nals.map((n) => (n[0]! >> 1) & 0x3f))).toEqual([
++      [32, 33, 34, 19],
++      [35, 34, 1],
++      [35, 34, 1],
++    ]);
++    // 記述子の 3 コマぶんの時刻が、コマごとに付く
++    const base = SECONDS * CLOCK;
++    expect(video.map((v) => [v.dts - base, v.pts - base, v.duration])).toEqual([
++      [-3000, 3000, 3000],
++      [0, 0, 3000],
++      [3000, 3000, 3000],
++    ]);
++  });
++
++  test("sample_number が来ない音声の MPU は、データユニットごとにフレームを返す", () => {
++    const asc = [0x11, 0x90];
++    const audioOnly = signalingPackets(0xff01, [
++      paMessage(
++        mptTable({
++          packageId: SERVICE,
++          assets: [
++            {
++              type: "mp4a",
++              packetId: AUDIO,
++              componentTag: 0x10,
++              descriptors: [
++                ...mpuTimestampDescriptor([[20, at(0)]]),
++                ...mpuExtendedTimestampDescriptor(48000, [
++                  {
++                    sequence: 20,
++                    decodingOffset: 0,
++                    dtsPtsOffsets: [0, 0, 0, 0],
++                    durations: [1024, 1024, 1024, 1024],
++                  },
++                ]),
++              ],
++            },
++          ],
++        }),
++      ),
++    ]).map((p) => compressedIp(CID, p));
++    const events = read([
++      ...audioOnly,
++      ...ip(
++        mfuPackets(AUDIO, 20, [
++          { sample: 0, data: latmElement([0xa0], asc) },
++          { sample: 0, data: latmElement([0xa1]) },
++          { sample: 0, data: latmElement([0xa2]) },
++          { sample: 0, data: latmElement([0xa3]) },
++        ]),
++      ),
++      // 次の MPU の始まりで閉じる
++      ...ip(
++        mfuPackets(AUDIO, 21, [{ sample: 0, data: latmElement([0xb0]) }], {
++          sequenceNumber: 4,
++        }),
++      ),
++    ]);
++    const audio = units(events).filter((e) => e.kind === "audio");
++    expect(audio.map((a) => [...a.frame])).toEqual([
++      [0xa0],
++      [0xa1],
++      [0xa2],
++      [0xa3],
++    ]);
++    const base = SECONDS * CLOCK;
++    expect(audio.map((a) => [a.dts - base, a.duration])).toEqual([
++      [0, 1920],
++      [1920, 1920],
++      [3840, 1920],
++      [5760, 1920],
++    ]);
++  });
++});
++
++describe("splitAccessUnits", () => {
++  const nalOf = (type: number, first = false) =>
++    Uint8Array.from([type << 1, 0x01, first ? 0x80 : 0x00]);
++  const types = (groups: Uint8Array[][]) =>
++    groups.map((g) => g.map((n) => (n[0]! >> 1) & 0x3f));
++
++  test("AUD と、スライスの後ろのパラメータセットと、最初のスライスで区切る", () => {
++    expect(
++      types(
++        splitAccessUnits([
++          nalOf(32),
++          nalOf(33),
++          nalOf(34),
++          nalOf(19, true),
++          nalOf(35),
++          nalOf(34),
++          nalOf(39),
++          nalOf(1, true),
++          nalOf(1, true),
++          nalOf(1),
++          nalOf(40),
++        ]),
++      ),
++    ).toEqual([
++      [32, 33, 34, 19],
++      [35, 34, 39, 1],
++      [1, 1, 40],
++    ]);
++  });
++
++  test("1 コマだけなら、そのまま 1 つ", () => {
++    expect(
++      types(splitAccessUnits([nalOf(32), nalOf(19, true), nalOf(1)])),
++    ).toEqual([[32, 19, 1]]);
++  });
+ });
+diff --git a/packages/arib/src/mmt-media.ts b/packages/arib/src/mmt-media.ts
+index d484b42e..85f38d8f 100644
+--- a/packages/arib/src/mmt-media.ts
++++ b/packages/arib/src/mmt-media.ts
+@@ -419,6 +419,56 @@ function irap(nal: Uint8Array): boolean {
+   return type >= 16 && type <= 23;
+ }
+ 
++/** NAL ユニットの種類 */
++function nalType(nal: Uint8Array): number {
++  return (nal[0]! >> 1) & 0x3f;
++}
++
++/** コマの前に来る NAL の種類 (AUD・VPS・SPS・PPS・接頭の SEI)。スライスの後ろに来たら次のコマのもの */
++const LEADING_NALS = new Set([35, 32, 33, 34, 39]);
++
++/** スライスの NAL か (VCL は種類 0〜31) */
++function isSlice(nal: Uint8Array): boolean {
++  return nalType(nal) < 32;
++}
++
++/** スライスがコマの最初のスライスか (slice_segment_header の最初のビット) */
++function firstSlice(nal: Uint8Array): boolean {
++  return (nal[2] ?? 0) >> 7 === 1;
++}
++
++/**
++ * NAL ユニットの並びをアクセスユニット (コマ) に切り分ける。
++ *
++ * 本来はデータユニットの `sample_number` で区切るが、**SMB400 → Mirakurun 経由のフィードは
++ * timed ヘッダーが全部 0 で来て `sample_number` が頼れない** (実フィードで確かめた。
++ * 映像は MPU まるごと 1 つに潰れ、音声は MPU の最後のフレームだけが残っていた)。
++ * そこで、組み上がった NAL の並びを H.265 のアクセスユニットの区切り (AUD と、
++ * スライスの後ろに来るパラメータセット類と、最初のスライス) で切り直す。
++ * `sample_number` が正しく来るフィードでは、1 回の組み立てがもともと 1 コマなので結果は変わらない
++ */
++export function splitAccessUnits(nals: Uint8Array[]): Uint8Array[][] {
++  const out: Uint8Array[][] = [];
++  let current: Uint8Array[] = [];
++  let hasSlice = false;
++  for (const nal of nals) {
++    const slice = isSlice(nal);
++    if (
++      current.length > 0 &&
++      hasSlice &&
++      (LEADING_NALS.has(nalType(nal)) || (slice && firstSlice(nal)))
++    ) {
++      out.push(current);
++      current = [];
++      hasSlice = false;
++    }
++    current.push(nal);
++    if (slice) hasSlice = true;
++  }
++  if (current.length > 0) out.push(current);
++  return out;
++}
++
+ /**
+  * 1 局に絞った TLV のバイト列 (`mmt-service-filter.ts`) から、映像・音声・字幕のアクセスユニットを時刻つきで取り出す。
+  *
+@@ -619,15 +669,17 @@ export class MmtMediaReader {
+     else track.units.push(unit);
+   }
+ 
+-  /** 組み立て中のアクセスユニットを閉じて返す */
++  /** 組み立て中のものを閉じて返す。映像は NAL の区切り、音声はデータユニットごとに、複数のアクセスユニットに分かれることがある */
+   private *finish(track: Track): Generator<MediaUnit> {
+-    const { units, broken, index, mpu } = track;
++    const { units, broken, mpu } = track;
++    const index = track.index;
+     track.units = [];
+     track.size = 0;
+     track.broken = false;
+     if ((units.length === 0 && !broken) || mpu === null) return;
+-    track.index++;
+     if (broken) {
++      // 欠けたものはいくつコマ入っていたか分からないので、1 つと数える
++      track.index++;
+       this.dropped++;
+       return;
+     }
+@@ -637,41 +689,75 @@ export class MmtMediaReader {
+      * 字幕は MPU に文書が 1 つで、時刻は MPU の最初の提示時刻 (`CaptionUnit`)。拡張タイムスタンプ記述子が無くても、
+      * 提示時刻があれば使う (付くかは実機で確かめていない)
+      */
+-    const time =
++    const timeAt = (at: number): UnitTime | null =>
+       presentation === undefined
+         ? null
+         : extended === undefined
+           ? track.asset.kind === "caption"
+             ? { pts: presentation, dts: presentation, duration: 0 }
+             : null
+-          : unitTime(presentation, extended, index);
+-    if (time === null) {
+-      this.untimed++;
+-      return;
+-    }
+-    const base = { ...time, asset: track.asset, mpuSequenceNumber: mpu };
++          : unitTime(presentation, extended, at);
++    const base = { asset: track.asset, mpuSequenceNumber: mpu };
+     switch (track.asset.kind) {
+       case "video": {
+         const nals = lengthPrefixed(concatBytes(units));
+-        if (nals === null) break;
+-        yield { ...base, kind: "video", nals, keyframe: nals.some(irap) };
++        if (nals === null) {
++          track.index++;
++          this.dropped++;
++          return;
++        }
++        const groups = splitAccessUnits(nals);
++        track.index += groups.length;
++        for (let j = 0; j < groups.length; j++) {
++          const time = timeAt(index + j);
++          if (time === null) {
++            this.untimed++;
++            continue;
++          }
++          const group = groups[j]!;
++          yield {
++            ...time,
++            ...base,
++            kind: "video",
++            nals: group,
++            keyframe: group.some(irap),
++          };
++        }
+         return;
+       }
+       case "audio": {
+-        // データユニット 1 つが 1 フレーム。設定を覚えるために全部読み、最後のものを返す (放送では 1 つ)
+-        const read = units.map((u) => track.latm.read(u)).at(-1) ?? null;
+-        if (read === null) break;
+-        yield { ...base, kind: "audio", ...read };
++        // データユニット 1 つが 1 フレーム。全部を順に返す (設定は前のフレームから引き継ぐので、時刻が付かないものも読む)
++        track.index += units.length;
++        for (let j = 0; j < units.length; j++) {
++          const read = track.latm.read(units[j]!);
++          if (read === null) {
++            this.dropped++;
++            continue;
++          }
++          const time = timeAt(index + j);
++          if (time === null) {
++            this.untimed++;
++            continue;
++          }
++          yield { ...time, ...base, kind: "audio", ...read };
++        }
+         return;
+       }
+-      case "caption":
++      case "caption": {
++        track.index++;
++        const time = timeAt(index);
++        if (time === null) {
++          this.untimed++;
++          return;
++        }
+         yield {
++          ...time,
+           ...base,
+           kind: "caption",
+           document: mmtText(concatBytes(units)),
+         };
+         return;
++      }
+     }
+-    this.dropped++;
+   }
+ }
+diff --git a/src/lib/mp4/mmt.test.ts b/src/lib/mp4/mmt.test.ts
+index c2ddb6b8..4bd87732 100644
+--- a/src/lib/mp4/mmt.test.ts
++++ b/src/lib/mp4/mmt.test.ts
+@@ -234,6 +234,54 @@ describe("MmtFmp4 (ffmpeg の HEVC と AAC)", () => {
+     expect(muxer.parametersChanged).toBe(false);
+   });
+ 
++  test("パラメータセットは中身 (RBSP) で比べる。ヘッダーの temporal_id が違うだけなら作り直さない", () => {
++    const pictures = hevcPictures(base64Bytes(HEVC));
++    const first = pictures[0]!;
++    const pps = first.find((n) => nalType(n) === 34)!;
++    const slice = pictures[1]!.find((n) => nalType(n) < 32)!;
++    const asset: MediaAsset = {
++      kind: "video",
++      type: "hev1",
++      packetId: 0x100,
++      componentTag: null,
++    };
++    const unit = (
++      nals: Uint8Array[],
++      dts: number,
++      keyframe: boolean,
++    ): VideoUnit => ({
++      kind: "video",
++      asset,
++      mpuSequenceNumber: 1,
++      pts: dts,
++      dts,
++      duration: 3003,
++      nals,
++      keyframe,
++    });
++    const muxer2 = new MmtFmp4([asset]);
++    muxer2.push(unit(first, 0, true));
++    // ヘッダーの 2 バイト目 (temporal_id) だけが違う PPS は、同じものとしてサンプルから外す
++    const retimed = Uint8Array.from(pps);
++    retimed[1] = (retimed[1]! & 0xf8) | 0x04;
++    const out = [
++      ...muxer2.push(unit([retimed, slice], 3003, false)),
++      ...muxer2.flush(),
++    ];
++    expect(muxer2.parametersChanged).toBe(false);
++    const media = out.filter((s) => s.kind === "media");
++    expect(media.length).toBeGreaterThan(0);
++    for (const segment of media)
++      expect(
++        Buffer.from(segment.data).indexOf(Buffer.from(retimed.subarray(2))),
++      ).toBe(-1);
++    // 中身の違う PPS は「変わった」にする
++    const altered = Uint8Array.from(pps);
++    altered[altered.length - 1] = altered[altered.length - 1]! ^ 0xff;
++    muxer2.push(unit([altered, slice], 6006, false));
++    expect(muxer2.parametersChanged).toBe(true);
++  });
++
+   test("SPS から 10 ビットと大きさを読む", () => {
+     const sps = hevcPictures(base64Bytes(HEVC))[0]!.find(
+       (n) => nalType(n) === 33,
+diff --git a/src/lib/mp4/mmt.ts b/src/lib/mp4/mmt.ts
+index 594d89a1..19e0d807 100644
+--- a/src/lib/mp4/mmt.ts
++++ b/src/lib/mp4/mmt.ts
+@@ -137,10 +137,19 @@ export class MmtFmp4 {
+        * **`hvcC` に入れたパラメータセットはサンプルから外す** (`hvc1`。`hevc.hvcC`)。違うものが来たら (番組が替わって
+        * 符号化の設定が変わった、など) サンプルに残し、`parametersChanged` を立てる。デコーダはサンプルの中のもので切り替えられる。
+        * ライブは init から作り直す (`server/live-mmt.ts`)。録画は 1 本の fMP4 にするので、そのまま続ける (`server/mmts.ts`)
++       *
++       * **比べるのは中身 (RBSP) だけ。** 放送 (BS4K で実測) は NAL ヘッダーの `nuh_temporal_id_plus1` を
++       * コマの階層ごとに変えて送ってくるので、ヘッダーまで含めて比べると同じ PPS でも「変わった」になってしまう
+        */
+       const nals = unit.nals.filter((nal) => {
+         if (!isParameterSet(nal)) return true;
+-        if (this.parameterSets.some((known) => sameBytes(known, nal)))
++        if (
++          this.parameterSets.some(
++            (known) =>
++              nalType(known) === nalType(nal) &&
++              sameBytes(known.subarray(2), nal.subarray(2)),
++          )
++        )
+           return false;
+         this.parametersChanged = true;
+         return true;
