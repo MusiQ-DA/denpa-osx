@@ -56,8 +56,10 @@ import { serve } from "./ws";
 let started = false;
 /** スリープの様子を見る間隔 (ms。power.ts)。起こしてから録画を始めるまで (`WAKE_LEAD`。3 分) より十分短くする */
 const POWER_CHECK = 30_000;
-/** 新しいバージョンを確かめる間隔 (ms)。認証なしの GitHub API は 1 時間に 60 回まで */
-const UPDATE_CHECK_INTERVAL = testTiming("UPDATE_CHECK_INTERVAL", 60 * 60_000);
+/** 新しいバージョンを確かめる間隔 (ms)。フォークの変更: 本家は 1 時間だが、新しい版の
+ * 通知が再起動なしでも早く出るよう 10 分にする。認証なしの GitHub API は 1 時間に
+ * 60 回までで、10 分おき (6 回/時) でも十分余裕がある */
+const UPDATE_CHECK_INTERVAL = testTiming("UPDATE_CHECK_INTERVAL", 10 * 60_000);
 /** 局だけをエージェントから取り直す間隔 (ms)。スキャンの結果はここで届く */
 const CHANNEL_SYNC_INTERVAL = testTiming("CHANNEL_SYNC_INTERVAL", 60_000);
 /** 番組表を取得し直す局を選び直す間隔 (ms)。チューナーが空いているだけ並列に回すので、短くしても取り合いにはならない */
@@ -217,7 +219,7 @@ export function start(): void {
 
   /*
    * **新しいバージョンが出ていないか、GitHub に問い合わせる** (update.ts)。起動時に 1 回と
-   * `UPDATE_CHECK_INTERVAL` (1 時間) おき。チューナーには行かないので `DENPA_AUTOSTART=0` でも回す
+   * `UPDATE_CHECK_INTERVAL` (10 分) おき。チューナーには行かないので `DENPA_AUTOSTART=0` でも回す
    */
   nowAndEvery(UPDATE_CHECK_INTERVAL, "update", checkForUpdate);
 
