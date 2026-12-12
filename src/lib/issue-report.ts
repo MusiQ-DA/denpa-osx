@@ -296,11 +296,14 @@ const OS_NAME: Record<string, string> = {
 
 /**
  * denpa とエージェントのバージョンが同じか。**2 つは揃えて使うもの**。
- * 先頭の `v` は見ない (`v1.2.3` と `1.2.3` は同じ)。どちらも `dev` (main で組んだもの) なら同じとみる
+ * 先頭の `v` は見ない (`v1.2.3` と `1.2.3` は同じ)。どちらも `dev` (main で組んだもの) なら同じとみる。
+ * 接尾辞 (`-` の後ろ) も見ず、核のバージョンだけで比べる: フォークのサーバ (`v2.76.1-osx.1`) と
+ * 本家のエージェント (`v2.76.1`) のように、核が同じなら揃っているものとして扱うため
  */
 export function sameVersion(a: string, b: string): boolean {
-  const bare = (version: string) => version.trim().replace(/^v/, "");
-  return bare(a) === bare(b);
+  const core = (version: string) =>
+    version.trim().replace(/^v/, "").replace(/-.*$/, "");
+  return core(a) === core(b);
 }
 
 /** エージェントの動いている OS。サーバの行と同じく `<OS の説明> (<arch>)` */

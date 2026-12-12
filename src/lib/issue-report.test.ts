@@ -271,6 +271,14 @@ describe("環境の欄", () => {
     expect(sameVersion("dev", "v1.2.3")).toBe(false);
   });
 
+  test("接尾辞は見ずに核のバージョンで比べる", () => {
+    expect(sameVersion("v2.76.1-osx.1", "v2.76.1")).toBe(true);
+    expect(sameVersion("v2.76.1", "v2.76.1-osx.1")).toBe(true);
+    expect(sameVersion("v2.76.1-osx.1", "v2.76.1-osx.2")).toBe(true);
+    expect(sameVersion("v2.76.1-osx.1", "v2.76.2")).toBe(false);
+    expect(sameVersion("v2.76.1-osx.1", "dev")).toBe(false);
+  });
+
   test("エージェントの OS はサーバと同じく <説明> (<arch>)。説明が無ければ OS の名前", () => {
     expect(agentSystem(linux)).toBe("Linux 6.12.0 #1 SMP (x64)");
     expect(agentSystem({ ...linux, runtime: null, os: "macos" })).toBe(
