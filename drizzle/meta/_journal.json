@@ -435,6 +435,13 @@
       "when": 1797042405810,
       "tag": "0061_furry_skullbuster",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1797064013854,
+      "tag": "0062_complete_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

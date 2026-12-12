@@ -71,6 +71,7 @@ import { playable, RecordingFeed } from "#lib/player/feed-recording.js";
 import { type MediaWaitEvent, waitingAfter } from "#lib/player/media-wait.js";
 import { emptyVideo, rangesOf } from "#lib/player/mse-sink.js";
 import { Note } from "#lib/player/notes.svelte.js";
+import { installQualityReporter } from "#lib/quality-report.js";
 import { canvasSupport, rawUnsupported } from "#lib/raw/support.js";
 import {
   type RemuxPlayer,
@@ -175,6 +176,8 @@ export interface RecordingPlaybackOptions {
 }
 
 export function recordingPlayback(options: RecordingPlaybackOptions) {
+  // 段の判断をサーバにも残す (フォーク独自拡張6。録画は局を持たないので serviceId は null)
+  installQualityReporter(() => ({ serviceId: null }));
   const { hooks } = options;
   const rec = $derived(options.recording());
   /** 映像を入れる箱。canvas で描くときは映像の canvas をここに差し込み、BML はこれを動かす (`DataBroadcast` の `placeVideo`) */

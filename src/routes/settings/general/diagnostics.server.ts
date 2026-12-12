@@ -9,6 +9,7 @@ import {
   serverLogLines,
 } from "#lib/server/diagnostics.js";
 import { wakeStatus } from "#lib/server/power.js";
+import { recentQualityEvents } from "#lib/server/quality.js";
 import { type CardStatus, cardStatus } from "#lib/server/scramble.js";
 import { type AgentTuner, getTuners, pinKey } from "#lib/server/tuner.js";
 
@@ -68,6 +69,8 @@ export function load(url: URL, locals: { token?: number }) {
     agentsError,
     /** エージェントが知らせた機材の異常 (`agent_faults`)。新しい `FAULT_LINES` 件を古い順に。「Issue にする」のチューナーの記録に入れる */
     faults: refused === null ? recentFaults(known) : [],
+    /** 画質が下がった・保てなかった記録 (フォーク独自拡張6。`quality_events`)。新しい順 */
+    quality: refused === null ? recentQualityEvents() : [],
     // エージェント待ちのものは promise のまま返して後から流し込む (待つと画面が出ない)
     agentLogs: Promise.all(all.map((agent) => agentLogs(agent, known))),
     agentAbout: Promise.all(all.map((agent) => agentAbout(agent, known))),

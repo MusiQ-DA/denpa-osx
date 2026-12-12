@@ -1,0 +1,32 @@
+CREATE TABLE `quality_events` (
+	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
+	`at` integer NOT NULL,
+	`kind` text NOT NULL,
+	`device` text DEFAULT '' NOT NULL,
+	`screen` text,
+	`service_id` integer,
+	`reason` text,
+	`from_step` text,
+	`to_step` text,
+	`note` text,
+	`codec` text,
+	`throughput` integer,
+	`need` integer,
+	`capacity` integer,
+	`speed` real,
+	`ahead` real,
+	`manual` integer,
+	`dropped` integer,
+	`total_frames` integer,
+	`stalls` integer,
+	`duration_ms` integer,
+	`encoder` text,
+	`hardware` integer,
+	`encode_speed` real,
+	`signal_cn` real,
+	`signal_unit` text,
+	`signal_locked` integer,
+	`strength_dbm` real
+);
+--> statement-breakpoint
+CREATE INDEX `quality_events_at` ON `quality_events` (`at`);

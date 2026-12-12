@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { type AdaptSample, RungAdapter } from "./adapt";
 import {
   loadPlayback,
+  onPlaybackRecorded,
   parsePlayback,
   PLAYBACK_KEEP,
   type PlaybackEvent,
@@ -10,6 +11,7 @@ import {
   playbackSource,
   playbackText,
   pushPlayback,
+  rememberPlayback,
   REPEAT_GAP,
 } from "./playback-log";
 
@@ -218,5 +220,26 @@ describe("段を動かす判断を端末に覚える", () => {
       speed: 1.02,
       need: 4_000_000,
     });
+  });
+});
+
+describe("覚えた記録を受け取る側 (フォーク独自拡張6)", () => {
+  afterEach(() => onPlaybackRecorded(null));
+
+  test("覚えたときに渡し、同じ判断が続くあいだは渡し直さない", () => {
+    const got: PlaybackEvent[] = [];
+    onPlaybackRecorded((e) => got.push(e));
+    const first = event({
+      at: BASE + 100_000_000,
+      reason: "decode",
+      from: 2,
+      to: 3,
+    });
+    rememberPlayback(first);
+    rememberPlayback({ ...first, at: first.at + 1_000 });
+    expect(got).toEqual([first]);
+    const later = { ...first, at: first.at + REPEAT_GAP };
+    rememberPlayback(later);
+    expect(got).toEqual([first, later]);
   });
 });

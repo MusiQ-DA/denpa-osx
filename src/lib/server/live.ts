@@ -2272,6 +2272,10 @@ class Session {
   private light: Light = { half: false, gpu: false };
   /** いまの ffmpeg がソフトウェアでエンコードしているか (`lighten` で GPU に移せるかを見る) */
   private software = false;
+  /** いまの ffmpeg の GPU の経路 (`hw.way.kind`)。ソフトウェア・写すだけ・まだ起こしていなければ null。画質の記録に出す */
+  private encoderWay: string | null = null;
+  /** 作った時刻 (unix ms)。画質の記録で、届いた報告とセッションを突き合わせるのに使う */
+  private readonly beganWall = Date.now();
   /** エンコードの遅れを数える (`lighten`) */
   private readonly lag = new EncodeLag();
 
@@ -2308,6 +2312,41 @@ class Session {
       this.codec,
       () => this.meter.speed(Date.now()),
     );
+  }
+
+  /**
+   * **画質の記録に出す、このセッションの様子** (フォーク独自拡張6。`quality.ts` が読む)。
+   * 実際に使っているエンコーダ (GPU の経路・ソフトウェアのエンコーダ名・写すだけ・放送のまま) と
+   * エンコードの速さ、選局しているチューナー。追っかけ (`source`) はチューナーを使わないので null
+   */
+  encodeFacts(): LiveEncodeFacts | null {
+    if (this.source !== undefined) return null;
+    let encoder: string | null = null;
+    let hardware: boolean | null = null;
+    if (this.raw) encoder = "raw";
+    else if (this.passthrough) encoder = "passthrough";
+    else if (this.codec === "audio") encoder = "aac";
+    else if (this.copied) encoder = "copy";
+    else if (this.encoderWay !== null) {
+      encoder = this.encoderWay;
+      hardware = true;
+    } else if (this.software) {
+      encoder = SOFTWARE_ENCODERS[this.codec] ?? null;
+      hardware = false;
+    }
+    return {
+      serviceId: this.serviceId,
+      codec: this.codec,
+      rung: this.rung,
+      encoder,
+      hardware,
+      speed: this.speed,
+      agent: this.tuner?.agent ?? null,
+      tunerIndex: this.tuner?.index ?? null,
+      watching: !this.empty,
+      startedAt: this.beganWall,
+      endedAt: null,
+    };
   }
 
   /**
@@ -2848,6 +2887,7 @@ class Session {
         this.noMedia = null;
         this.copied = copiesVideo(this.transport, video, this.codec);
         this.software = hw === null && !this.copied;
+        this.encoderWay = hw === null ? null : hw.way.kind;
         // 遅れと速さは ffmpeg ごとに数え直す (前の ffmpeg の遅れと、起こし直した直後の速さを合わせない)
         this.lag.reset();
         this.meter = new SpeedMeter();
@@ -4001,6 +4041,7 @@ class Session {
       if (viewer.side === true) this.tellOne(viewer, { type: "ended" });
     // 選び直しで同じ目印の新しいものが載っていたら、そちらは消さない
     if (sessions.get(this.id) === this) sessions.delete(this.id);
+    keepEndedFacts(this);
     for (const fn of this.stopping.splice(0)) fn();
     this.settle();
     this.formatKnown();
@@ -4341,6 +4382,87 @@ export const key = (
 ) =>
   `${type}:${channel}:${serviceId}:${form === "raw" ? "*" : audio.id}:${form}:${track}${pin === null ? "" : `@${pin}`}${rung === 0 ? "" : `~${rung}`}${keepsTs ? "!ts" : ""}`;
 const sessions = new Map<string, Session>();
+
+/** ソフトウェアでエンコードするときの映像エンコーダ (`softwareArgs`)。画質の記録に出す名前 */
+const SOFTWARE_ENCODERS: Record<string, string> = {
+  av1: "libsvtav1",
+  hevc: "libx265",
+  h264: "libx264",
+};
+
+/**
+ * **ライブのエンコードの様子** (フォーク独自拡張6。`Session.encodeFacts`)。
+ * サーバ側の要因 (エンコーダ・ハードウェアか・エンコードの速さ) を、視聴マシンからの
+ * 報告 (`quality.ts`) に足すために読む。信号 (C/N) はチューナーから別に読む
+ */
+export interface LiveEncodeFacts {
+  serviceId: number;
+  codec: string;
+  /** 段 (0〜3) */
+  rung: number;
+  /** エンコーダ (`videotoolbox`・`libx265`・`copy`・`raw`・`passthrough`・`aac`)。決まっていなければ null */
+  encoder: string | null;
+  /** ハードウェアなら true、ソフトウェアなら false。エンコードしていなければ null */
+  hardware: boolean | null;
+  /** エンコードの速さ (`Session.speed`) */
+  speed: number | null;
+  /** 選局しているチューナー (エージェントの ID とその中の番号) */
+  agent: number | null;
+  tunerIndex: number | null;
+  /** 観ている人がいるか */
+  watching: boolean;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+/** 終えたライブの様子を残す数。画質の記録は画面を閉じたあとに届くので、そのぶんを突き合わせる */
+const ENDED_FACTS_KEEP = 32;
+const endedFacts: LiveEncodeFacts[] = [];
+
+/** 終えたときに残す (`Session.stop` が呼ぶ) */
+function keepEndedFacts(session: Session): void {
+  const facts = session.encodeFacts();
+  if (facts === null) return;
+  endedFacts.push({ ...facts, endedAt: Date.now() });
+  if (endedFacts.length > ENDED_FACTS_KEEP)
+    endedFacts.splice(0, endedFacts.length - ENDED_FACTS_KEEP);
+}
+
+/**
+ * **その局をいま (または `at` のころ) 流していたライブのエンコードの様子。**
+ * 観ている人がいるものを先に、報告の段 (`rung`) が合うものを先に選ぶ。無ければ null
+ */
+export function liveEncodeFacts(
+  serviceId: number,
+  rung: number | null,
+  at: number,
+): LiveEncodeFacts | null {
+  const alive: LiveEncodeFacts[] = [];
+  for (const session of sessions.values()) {
+    if (session.serviceId !== serviceId || !session.alive) continue;
+    const facts = session.encodeFacts();
+    if (facts !== null) alive.push(facts);
+  }
+  alive.sort(
+    (a, b) =>
+      Number(b.watching) - Number(a.watching) ||
+      Number(b.rung === rung) - Number(a.rung === rung),
+  );
+  if (alive.length > 0) return alive[0]!;
+  const ended = endedFacts.filter(
+    (facts) =>
+      facts.serviceId === serviceId &&
+      facts.endedAt !== null &&
+      facts.endedAt >= at - 600_000 &&
+      facts.startedAt <= at + 60_000,
+  );
+  ended.sort(
+    (a, b) =>
+      Number(b.rung === rung) - Number(a.rung === rung) ||
+      (b.endedAt ?? 0) - (a.endedAt ?? 0),
+  );
+  return ended[0] ?? null;
+}
 
 /**
  * ライブのセッションが 1 つでもあるか (観る人を待って先に開いておくものも数える。追っかけは数えない)。

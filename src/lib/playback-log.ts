@@ -176,11 +176,26 @@ export function loadPlayback(): PlaybackEvent[] {
  */
 let recent: PlaybackEvent[] = [];
 
+/** 覚えた記録を受け取る側 (フォーク独自拡張6。サーバへ送る `quality-report.ts` が差す)。差されていなければ何もしない */
+let recorded: ((event: PlaybackEvent) => void) | null = null;
+
+/** 覚えた記録の受け取り手を差す。外すときは null */
+export function onPlaybackRecorded(
+  fn: ((event: PlaybackEvent) => void) | null,
+): void {
+  recorded = fn;
+}
+
 /** 1 件覚える */
 export function rememberPlayback(event: PlaybackEvent): void {
   recent = recent.filter((earlier) => event.at - earlier.at < REPEAT_GAP);
   if (recent.some((earlier) => repeats(earlier, event))) return;
   recent.push(event);
+  try {
+    recorded?.(event);
+  } catch {
+    // 受け取る側の失敗で、端末に覚えることを止めない
+  }
   const list = loadPlayback();
   const next = pushPlayback(list, event);
   if (next.length !== list.length || next.at(-1) !== list.at(-1))

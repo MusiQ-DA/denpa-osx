@@ -1545,6 +1545,73 @@ export const agentFaults = sqliteTable(
 );
 
 /**
+ * **ライブ視聴で画質が下がった・保てなかった記録** (フォーク独自拡張6。`quality.ts`)。
+ *
+ * 視聴マシン (再生する端末) が、段を下げた判断 (`adapt.ts` の `RungAdapter`) と、選局ごとの
+ * コマ落ち・詰まりの数えを送ってきて残す。サーバ側の様子 (実際に使ったエンコーダ・
+ * ハードウェアかソフトウェアか・エンコードの速さ・チューナーの C/N) は、受け取ったときに
+ * サーバがその局のセッションから写して足す (`live.ts` の `liveEncodeFacts`)。
+ * 端末の中にだけ残る再生の記録 (`playback-log.ts`) と違い、サーバに残るので別の端末から
+ * 設定の「その他」→「画質の低下」で見られる。新しい順で `QUALITY_KEEP` 行・
+ * `QUALITY_DAYS` 日ぶんまで残し、古いものから消す
+ */
+export const qualityEvents = sqliteTable(
+  "quality_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** 視聴マシンで判断・区切りが起きた時刻 (unix ms) */
+    at: integer("at").notNull(),
+    /** `step` (段の判断) か `summary` (選局ごとの区切り) か */
+    kind: text("kind").notNull(),
+    /** 視聴マシンのブラウザと OS (`issue-report.ts` の `browserAndOs`) */
+    device: text("device").notNull().default(""),
+    /** どの画面で観ていたか (`live`・`chase`・`watch`)。分からなければ null */
+    screen: text("screen"),
+    /** 観ていた局 (`services.id`)。ライブだけ */
+    service_id: integer("service_id"),
+    /** 段を下げた・保てなかった理由 (`slow`・`decode`・`encode`・`pinned`・`source`) */
+    reason: text("reason"),
+    /** 動かす前の段と動かした先の段 (`0`〜`3`・`audio`。文字列で持つ) */
+    from_step: text("from_step"),
+    to_step: text("to_step"),
+    /** 画面に出した断り書き */
+    note: text("note"),
+    /** 受け取っていたコーデック */
+    codec: text("codec"),
+    /** 測った受け取りの速さ・段に要る速さ・測った回線の速さ (bit/s) */
+    throughput: integer("throughput"),
+    need: integer("need"),
+    capacity: integer("capacity"),
+    /** 視聴マシンが見たエンコードの速さ (`Pace.speed`) */
+    speed: real("speed"),
+    /** 先に溜まっていた長さ (秒) */
+    ahead: real("ahead"),
+    /** 形式を手で選んでいたか */
+    manual: integer("manual"),
+    /** 区切り (`summary`) の、捨てたコマ・出したコマ・詰まった回数・観ていた長さ (ms) */
+    dropped: integer("dropped"),
+    total_frames: integer("total_frames"),
+    stalls: integer("stalls"),
+    duration_ms: integer("duration_ms"),
+    /**
+     * サーバ側の様子 (受け取ったときに写す)。エンコーダ (`videotoolbox`・`libx265`・
+     * `copy`・放送のままは `raw` など) と、ハードウェアなら 1・ソフトウェアなら 0・
+     * エンコードしていなければ null
+     */
+    encoder: text("encoder"),
+    hardware: integer("hardware"),
+    /** サーバが測ったエンコードの速さ (`Session.speed`) */
+    encode_speed: real("encode_speed"),
+    /** チューナーの C/N と単位 (`dB`・`raw`)、同期していたか、電波の強度 (dBm) */
+    signal_cn: real("signal_cn"),
+    signal_unit: text("signal_unit"),
+    signal_locked: integer("signal_locked"),
+    strength_dbm: real("strength_dbm"),
+  },
+  (t) => [index("quality_events_at").on(t.at)],
+);
+
+/**
  * **つないだチューナーエージェント** (`agents.ts`。1 台 1 行)。
  *
  * - どのエージェントかは、組んだときに保存した証明書 (`cert`) で見分ける。URL と名前は変わってよい

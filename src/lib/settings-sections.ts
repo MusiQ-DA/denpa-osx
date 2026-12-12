@@ -54,6 +54,7 @@ export const SETTINGS_GROUPS = [
       { slug: "login", label: "ログイン" },
       { slug: "version", label: "バージョンと環境" },
       { slug: "logs", label: "ログ" },
+      { slug: "quality", label: "画質の低下" },
     ],
   },
 ] as const satisfies readonly {

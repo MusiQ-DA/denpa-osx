@@ -117,6 +117,10 @@ import {
   type Still,
 } from "#lib/player/mse-sink.js";
 import { Note } from "#lib/player/notes.svelte.js";
+import {
+  installQualityReporter,
+  sendQualitySummary,
+} from "#lib/quality-report.js";
 import type { RawEngine } from "#lib/raw/engine.js";
 import type { GrabSize, RawInput } from "#lib/raw/messages.js";
 import {
@@ -389,6 +393,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
   /** 映像の無い局でデータ放送を自動で開いたか。閉じたあとに開き直さない。局を替えたら (`tune` の `keepList` が false) 下ろす */
   let openedVideoless = false;
   const adapter = new RungAdapter();
+  // 段の判断をサーバにも残す (フォーク独自拡張6)。局は送る時点で読む
+  installQualityReporter(() => ({ serviceId: tuned?.serviceId ?? null }));
   /** 放送に対する遅れの伸び (`AdaptSample.lag`)。リクエストし直すたびに測り直す */
   const lagMeter = new LagMeter();
   /** 測った回線の速さ (`AdaptSample.capacity`。`probeLink`)。まだ測っていなければ null */
@@ -710,6 +716,64 @@ export function playbackCore(options: PlaybackCoreOptions) {
    * ([stream.md](../../../docs/stream.md#一瞬止まって遅延が増えていく))
    */
   let stalls = $state(0);
+
+  /**
+   * 画質の区切りの貯め (フォーク独自拡張6)。選局 (と形式の作り直し) ごとに、捨てたコマと
+   * 詰まった回数をサーバへ送る (`quality-report.ts`)。`dropped` と `stalls` は別々の所で
+   * 0 に戻るので、戻る前に「寄せた所まで」を覚えて差だけ寄せる
+   */
+  const quality = {
+    dropped: 0,
+    stalls: 0,
+    droppedMark: 0,
+    stallsMark: 0,
+    began: Date.now(),
+    service: null as number | null,
+    total0: 0,
+  };
+
+  /** 出したコマの通しの数 (数えられなければ null) */
+  function qualityTotal(): number | null {
+    const total = element?.getVideoPlaybackQuality?.().totalVideoFrames;
+    return total === undefined ? null : total;
+  }
+
+  /** `dropped` のまだ寄せていないぶんを貯めへ寄せる */
+  function qualityDropped(): void {
+    quality.dropped += dropped - quality.droppedMark;
+    quality.droppedMark = dropped;
+  }
+
+  /** `stalls` のまだ寄せていないぶんを貯めへ寄せる */
+  function qualityStalls(): void {
+    quality.stalls += stalls - quality.stallsMark;
+    quality.stallsMark = stalls;
+  }
+
+  /** 区切りを送って数え直す。5 秒未満の区切りは送らない */
+  function closeQualitySegment(next: number | null): void {
+    qualityDropped();
+    qualityStalls();
+    const now = Date.now();
+    if (quality.service !== null && now - quality.began >= 5_000) {
+      const total = qualityTotal();
+      sendQualitySummary({
+        at: now,
+        screen: "live",
+        serviceId: quality.service,
+        dropped: quality.dropped,
+        totalFrames:
+          total === null ? null : Math.max(0, total - quality.total0),
+        stalls: quality.stalls,
+        durationMs: now - quality.began,
+      });
+    }
+    quality.dropped = 0;
+    quality.stalls = 0;
+    quality.began = now;
+    quality.service = next;
+    quality.total0 = qualityTotal() ?? 0;
+  }
   /** 映した 1 枚ごとに `pace` を回した最後の時刻 (ms。`PACE_EVERY`) */
   let pacedAt = 0;
   /**
@@ -1743,6 +1807,9 @@ export function playbackCore(options: PlaybackCoreOptions) {
    * 必要は無い (`setAudio`)。MediaSource を作り直す `start` からも通る
    */
   function clear(): void {
+    // 画質の区切りへ寄せる (フォーク独自拡張6。`dropped` はこのあと 0 に戻る)
+    qualityDropped();
+    quality.droppedMark = 0;
     // 前の MSE に並んでいる塊は足さない (`ours`)。開く前なら、開いても何もしない
     sink?.destroy();
     sink = null;
@@ -1785,6 +1852,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
    * @param keepList 選んでいる字幕を残すか (`forget`)。同じ局へ繋ぎ直すときだけ true
    */
   function reset(keepList = false): void {
+    if (quality.service !== null) closeQualitySegment(null);
     feed.close();
     forget(keepList);
   }
@@ -2292,6 +2360,18 @@ export function playbackCore(options: PlaybackCoreOptions) {
     target: Tuned,
     keepList = false,
   ): Promise<void> {
+    // 別の局へ移るなら、前の局の画質の区切りを送る (フォーク独自拡張6)
+    if (quality.service === null) {
+      quality.dropped = 0;
+      quality.stalls = 0;
+      quality.service = target.serviceId;
+      quality.began = Date.now();
+      quality.total0 = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
+    } else if (target.serviceId !== quality.service) {
+      closeQualitySegment(target.serviceId);
+      quality.total0 =
+        video.getVideoPlaybackQuality?.().totalVideoFrames ?? quality.total0;
+    }
     chase = null;
 
     // 別の局へ移るなら、カードの番号は選局したエージェントから知らされ直す (`card`)
@@ -2327,6 +2407,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
     keepList = false,
     broadcast?: BroadcastCodec,
   ): Promise<void> {
+    // ライブから追っかけへ移るなら、ライブの区切りを送る (フォーク独自拡張6)
+    if (quality.service !== null) closeQualitySegment(null);
     tuned = null;
     // 追っかけは局を選ばない。待っていた選局の答え (`closing`) はもう来ないので、データ放送は閉じない
     closing = null;
@@ -2499,6 +2581,16 @@ export function playbackCore(options: PlaybackCoreOptions) {
     dropSpare();
     startup = { at: performance.now() };
     element = video;
+    // 画質の区切りへ寄せる (フォーク独自拡張6。`stalls` はこのあと 0 に戻る)
+    qualityStalls();
+    // 離れたあとの繋ぎ直しなどで区切りが始まっていなければ、観ている局で始める
+    if (quality.service === null && tuned !== null) {
+      quality.dropped = 0;
+      quality.stalls = 0;
+      quality.service = tuned.serviceId;
+      quality.began = Date.now();
+      quality.total0 = qualityTotal() ?? 0;
+    }
     left = false;
     // リクエストし直すのはこれ。観終えるのを待っていたなら、もう待たない (`resumeChase`)
     stopResuming();
@@ -2523,6 +2615,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
     }
     // 数え直す。再エンコードでも MediaSource から作り直しになるので、前の数は続きではない
     stalls = 0;
+    quality.stallsMark = 0;
     // 段を決めるのに測った値も捨てる (`forgetMeasures`)。`tuned` が来るまでは決めない
     awaiting = true;
     forgetMeasures(Date.now());

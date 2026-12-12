@@ -23,6 +23,7 @@
   import { PHONE_FORM } from "#lib/phone-form.js";
   import { loadPlayback, playbackSource } from "#lib/playback-log.js";
   import { redact } from "#lib/redact.js";
+  import { type Rung, rungLabel } from "#lib/rungs.js";
 
   import type { PageData } from "./$types";
   import IssueDialog from "./IssueDialog.svelte";
@@ -267,6 +268,98 @@
     } finally {
       preparing = false;
     }
+  }
+
+  // ---- 画質の低下 (フォーク独自拡張6) ----
+
+  type QualityRow = PageData["quality"][number];
+
+  const SCREEN_WORD: Record<string, string> = {
+    live: "ライブ",
+    chase: "追っかけ",
+    watch: "観る画面",
+  };
+
+  /** 要因の言葉。どこが足りなかったかを行の先頭に出す */
+  const REASON_WORD: Record<string, string> = {
+    slow: "回線",
+    decode: "視聴マシンのデコード",
+    encode: "サーバのエンコード",
+    pinned: "手動選択で下げず",
+    source: "受信・信号",
+  };
+
+  const mbps = (bps: number | null): string | null =>
+    bps === null ? null : `${(bps / 1_000_000).toFixed(1)} Mbit/s`;
+
+  const stepWord = (step: string | null): string =>
+    step === null
+      ? "—"
+      : step === "audio"
+        ? "音声だけ"
+        : (rungLabel(Number(step) as Rung) ?? "元の画質");
+
+  /** サーバ側の様子 (エンコーダ・エンコードの速さ・信号)。無ければ空 */
+  function serverText(row: QualityRow): string {
+    const parts = [
+      row.encoder === null
+        ? null
+        : `エンコーダ ${row.encoder}${
+            row.hardware === null
+              ? ""
+              : row.hardware
+                ? " (ハードウェア)"
+                : " (ソフトウェア)"
+          }`,
+      row.encodeSpeed === null
+        ? null
+        : `エンコードの速さ ${row.encodeSpeed.toFixed(2)}`,
+      row.signalCn === null
+        ? null
+        : `C/N ${row.signalCn.toFixed(1)} ${row.signalUnit === "raw" ? "(相対値)" : "dB"}`,
+      row.signalLocked === false ? "同期なし" : null,
+      row.strengthDbm === null
+        ? null
+        : `強度 ${row.strengthDbm.toFixed(0)} dBm`,
+    ].filter((part) => part !== null);
+    return parts.length === 0 ? "" : `サーバ側: ${parts.join("・")}`;
+  }
+
+  /** 1 行の文。視聴マシン側と回線の様子を先に、サーバ側の様子を後ろに添える */
+  function qualityText(row: QualityRow): string {
+    const server = serverText(row);
+    if (row.kind === "summary") {
+      const parts = [
+        row.screen === null ? null : SCREEN_WORD[row.screen],
+        row.durationMs === null
+          ? null
+          : row.durationMs >= 60_000
+            ? `観ていた ${Math.round(row.durationMs / 60_000)} 分`
+            : `観ていた ${Math.round(row.durationMs / 1000)} 秒`,
+        row.dropped === null
+          ? null
+          : `コマ落ち ${row.dropped}${row.totalFrames === null ? "" : ` / ${row.totalFrames} コマ`}`,
+        row.stalls === null ? null : `詰まり ${row.stalls} 回`,
+      ].filter((part) => part !== null && part !== "");
+      return [`区切り (${parts.join("・")})`, server]
+        .filter((part) => part !== "")
+        .join(" / ");
+    }
+    const parts = [
+      row.screen === null ? null : SCREEN_WORD[row.screen],
+      row.codec,
+      row.fromStep === row.toStep
+        ? stepWord(row.fromStep)
+        : `${stepWord(row.fromStep)} → ${stepWord(row.toStep)}`,
+      row.throughput === null ? null : `受け取り ${mbps(row.throughput)}`,
+      row.need === null ? null : `必要 ${mbps(row.need)}`,
+      row.capacity === null ? null : `測った回線 ${mbps(row.capacity)}`,
+      row.speed === null ? null : `エンコードの速さ ${row.speed.toFixed(2)}`,
+      row.ahead === null ? null : `バッファ ${row.ahead.toFixed(1)} 秒`,
+      row.manual ? "形式を手で選択" : null,
+    ].filter((part) => part !== null && part !== "");
+    const head = `${REASON_WORD[row.reason ?? ""] ?? "画質"}: ${row.note ?? ""} (${parts.join("・")})`;
+    return [head, server].filter((part) => part !== "").join(" / ");
   }
 </script>
 
@@ -578,6 +671,50 @@
             もっと見る (残り {rows.length - shown} 行)
           </button>
         {/if}
+      {/if}
+    </section>
+  </div>
+</div>
+
+<div id="quality" data-part>
+  <div class="sections">
+    <section class="section" data-testid="diagnostics-quality">
+      <div class="section-head">
+        <h2>画質の低下</h2>
+      </div>
+      <Lead>
+        新しい順。視聴マシンが送ってきた、画質を下げた・保てなかった記録です
+        {#snippet more()}
+          <p>
+            要因は行の先頭に出ます。「回線」は受け取りの速さが足りない、「視聴マシンの
+            デコード」は端末の処理が追いつかない、「サーバのエンコード」はサーバの
+            変換が追いつかない、「受信・信号」はチューナーの受けが悪い、です。
+          </p>
+          <p>
+            「サーバ側」は、受け取ったときにサーバが写した様子 (実際に使った
+            エンコーダと C/N) です。エンコーダがソフトウェアに落ちていないかも
+            ここで分かります。「区切り」は選局ごとのまとめ (捨てたコマと
+            詰まった回数) です。記録は新しいほうから 1000 件・90
+            日まで残ります。
+          </p>
+        {/snippet}
+      </Lead>
+      {#if data.quality.length === 0}
+        <p class="small muted" data-testid="quality-empty">
+          まだ記録はありません
+        </p>
+      {:else}
+        <ol class="log-lines" data-testid="quality-lines">
+          {#each data.quality as row (row.id)}
+            <li class="log-line" data-testid="quality-line">
+              <time class="at" datetime={new Date(row.at).toISOString()}
+                >{stamp(row.at).slice(5)}</time
+              >
+              <span class="from">{row.device || "端末不明"}</span>
+              <span class="text">{qualityText(row)}</span>
+            </li>
+          {/each}
+        </ol>
       {/if}
     </section>
   </div>
