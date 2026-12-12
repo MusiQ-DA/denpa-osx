@@ -84,11 +84,12 @@ public static class Installer
     /// <summary>
     /// 更新に流す PowerShell。**入れたときと同じ install.ps1 の 1 行** (docs/install-windows.md)。ブラウザは開かない。
     /// 窓は開いたままにして、録画を待っている間の表示と結果を見せる。失敗したら Enter を押すまで閉じない
+    /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx) にそろえる。本家のままだと、フォークの通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
     /// </summary>
     public const string Script =
         "$ErrorActionPreference = 'Stop'\n" +
         "try {\n" +
-        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/danything/denpa/main/install.ps1))) -NoOpen\n" +
+        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh))) -NoOpen\n" +
         "} catch {\n" +
         "    Write-Host $_ -ForegroundColor Red\n" +
         "    Read-Host '更新できませんでした。Enter で閉じます'\n" +

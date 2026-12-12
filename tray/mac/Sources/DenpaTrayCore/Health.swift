@@ -70,11 +70,12 @@ public enum Installer {
     /// 更新に流すシェルスクリプト (Terminal で開く .command)。入れたときと同じ install.sh の 1 行 (docs/install-mac.md)。
     /// sudo のパスワードを聞き、録画を待つ間の表示と結果を Terminal に出す。ブラウザは開かない。
     /// 読み込まれたら自分を消す。失敗したら Enter を押すまで閉じない
+    /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx)。本家のままだと、フォークの更新通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
     public static let command = """
         #!/bin/bash
         # denpa-tray が書いた (denpa を更新するために Terminal で開く)
         rm -f "$0"
-        curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open || {
+        curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open || {
           echo
           read -r -p '更新できませんでした。Enter で閉じます'
         }

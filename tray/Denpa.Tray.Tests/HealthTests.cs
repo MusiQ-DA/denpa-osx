@@ -85,10 +85,10 @@ public class HealthTests
     }
 
     [Test]
-    public async Task 更新は入れたときと同じ_install_ps1_をブラウザを開かずに流す()
+    public async Task 更新は入れたときと同じ_インストーラ_をブラウザを開かずに流す()
     {
         await Assert.That(Installer.Script).Contains(
-            "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/danything/denpa/main/install.ps1))) -NoOpen");
+            "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh))) -NoOpen");
     }
 
     [Test]

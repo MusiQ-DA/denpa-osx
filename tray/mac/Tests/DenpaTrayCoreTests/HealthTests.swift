@@ -71,7 +71,7 @@ final class HealthTests: XCTestCase {
     func test更新は入れたときと同じinstall_shをブラウザを開かずにsudoで流す() {
         XCTAssertTrue(Installer.command.hasPrefix("#!/bin/bash\n"))
         XCTAssertTrue(Installer.command.contains(
-            "curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open"
+            "curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open"
         ))
     }
 
