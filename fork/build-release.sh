@@ -6,8 +6,9 @@
 # - app/ はアーキテクチャに依らない (Dockerfile の app-files 段と同じ中身を、ソースから組んで組み立てる)
 # - bun と ffmpeg だけがアーキに依るので、本家の darwin-x64 / darwin-arm64 の tarball から取る
 # - font/ と mpeg2/ と licenses/ も本家の tarball のものを使う (アーキに依らない)
-# - エージェントの arm64 は本家のものをそのまま使う (フォークで組み直すのは x64 だけ)。
-#   名前だけフォークの版に付け替えて一緒に置く
+# - エージェントの arm64 は本家のものを使うが、メニューバーのアプリ (denpa-tray)
+#   だけはこのツリーから組み直して差し替える (更新先がフォーク向けになる。独自拡張7)。
+#   x64 のエージェントとトレイは build-osx-x64.sh が組む (トレイは Swift 版)
 #
 # 要るもの: bun 1.4.5 (Dockerfile の oven/bun と同じ)、gh (本家のリリースの取得)
 set -euo pipefail
@@ -48,10 +49,20 @@ for ARCH in x64 arm64; do
   (cd "$OUT" && shasum -a 256 "denpa-${REL_VER}-darwin-${ARCH}.tar.gz" > "denpa-${REL_VER}-darwin-${ARCH}.tar.gz.sha256")
 done
 
-echo "== エージェント (arm64) は本家のものをそのまま使う =="
+echo "== エージェント (arm64) は本家のものを使い、トレイだけ差し替える =="
 gh release download "$UP" -R danything/denpa \
   -p "denpa-agent-${UP_VER}-darwin-arm64.tar.gz" -D "$OUT/dl" --clobber
-cp "$OUT/dl/denpa-agent-${UP_VER}-darwin-arm64.tar.gz" "$OUT/denpa-agent-${REL_VER}-darwin-arm64.tar.gz"
+# トレイはこのツリー (パッチ適用済み) から組み直す。本家のバイナリのままだと
+# 更新ボタンが本家の install.sh を流してしまう (独自拡張7)
+swift build -c release --package-path tray/mac
+TRAY_BIN="$(swift build -c release --package-path tray/mac --show-bin-path)/denpa-tray"
+rm -rf "$OUT/agent-arm64"
+mkdir -p "$OUT/agent-arm64"
+tar -xzf "$OUT/dl/denpa-agent-${UP_VER}-darwin-arm64.tar.gz" -C "$OUT/agent-arm64"
+cp "$TRAY_BIN" "$OUT/agent-arm64/denpa-tray"
+chmod +x "$OUT/agent-arm64/denpa-tray"
+codesign --force --sign - "$OUT/agent-arm64/denpa-tray"
+(cd "$OUT/agent-arm64" && tar -czf "../denpa-agent-${REL_VER}-darwin-arm64.tar.gz" denpa-agent denpa-tray asicen LICENCE.siano LICENSE.dib0700)
 (cd "$OUT" && shasum -a 256 "denpa-agent-${REL_VER}-darwin-arm64.tar.gz" > "denpa-agent-${REL_VER}-darwin-arm64.tar.gz.sha256")
 
 ls -la "$OUT"/*.tar.gz

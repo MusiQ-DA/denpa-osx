@@ -104,7 +104,7 @@ jobs:
           fi
           gh release create "$REL" -R "$GITHUB_REPOSITORY" \
             --title "$REL — Ventura 対応 + 独自拡張 (本家 $UP 追従)" \
-            --notes "本家 $UP への自動追従ビルドです。エージェント (x64) は .NET 9 で組み直してあり (最低 macOS 12.0)、Ventura でも動きます。エージェント (arm64) は本家のものをそのまま使います。本体は独自拡張を含むソースから組み、両アーキ分を用意してあります。" \
+            --notes "本家 $UP への自動追従ビルドです。エージェント (x64) は .NET 9 で組み直してあり (最低 macOS 12.0)、Ventura でも動きます。エージェント (arm64) は本家のものを使いますが、メニューバーのアプリだけは更新先がフォークになるよう組み直して差し替えてあります。本体は独自拡張を含むソースから組み、両アーキ分を用意してあります。" \
             "dist/denpa-agent-${VER}-osx.1-darwin-x64.tar.gz" \
             "dist/denpa-agent-${VER}-osx.1-darwin-x64.tar.gz.sha256" \
             "dist/denpa-agent-${VER}-osx.1-darwin-arm64.tar.gz" \
