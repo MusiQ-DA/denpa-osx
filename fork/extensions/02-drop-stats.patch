@@ -1,0 +1,520 @@
+diff --git a/docs/screens.md b/docs/screens.md
+index e3e8036b..978a9598 100644
+--- a/docs/screens.md
++++ b/docs/screens.md
+@@ -311,7 +311,8 @@ denpa とエージェントは同じバージョンで使うもので、違っ
+     そのときのコーデック・段・受け取りの速さ・段に要る速さ・測った回線の速さ・サーバのエンコードの速さ・バッファ。
+     端末の localStorage に新しいほうから 40 件まで覚え、サーバには送りません。同じ判断が続く間 (サーバのエンコードが追いつかない間など) は 1 分に 1 件です
+   - チューナー: チューナーごとの使っている用途・受信の状態・C/N・強度と、エージェントが知らせた機材の異常 (新しいほうから 20 件)。
+-    ドロップと連続性の誤りは受信の間に数えて残していないので入りません。チャンネルの「測定」で測れます
++    ドロップと連続性の誤りは録画中に数えて録画の行に残します (フォークの独自拡張。`server/ts-drops.ts`)。
++    Issue の欄に入れるのは録画の分だけで、ライブの受信は数えていません。チャンネルの「測定」でも測れます
+ - 伏せるのは B-CAS カードの番号・アクセストークン・パスワードや秘密の値 (OIDC のクライアントシークレットなど)・Webhook の URL・緊急地震速報を受ける URL の秘密 (`/api/eew/` のあと)・Cookie と Authorization・
+   IP アドレス・ホスト名・メールアドレス・ホームフォルダのユーザー名です。`[カード番号]` `[IP]` `[ホスト名]` のように、何を伏せたかは残します
+ - 番組名・局名・ファイル名は伏せません (どこで起きたかを確かめるのに要ります)
+diff --git a/src/lib/server/recorder.ts b/src/lib/server/recorder.ts
+index 91745501..b6a97a7c 100644
+--- a/src/lib/server/recorder.ts
++++ b/src/lib/server/recorder.ts
+@@ -11,6 +11,7 @@ import { RECORDED_EXT } from "#lib/source.js";
+ import { TsHead } from "#lib/ts/ts-head.js";
+ 
+ import { time as clockOf } from "../format";
++import type { DropStats } from "../types";
+ import {
+   isSatellite,
+   type Recording,
+@@ -49,6 +50,7 @@ import { reachable, StorageUnreachable } from "./storage";
+ import { placeFile } from "./storage-copy";
+ import { chunks } from "./stream";
+ import { parseTitle } from "./title";
++import { addDropStats, TsDropTracker } from "./ts-drops";
+ import {
+   expectTransport,
+   openChannel,
+@@ -163,6 +165,8 @@ function createRecording(reservation: Reservation): Recording {
+        */
+       record_from: reservation.record_from,
+       record_to: reservation.record_to,
++      // 元の TS を残すかは予約から写す (フォークの独自拡張。エンコードするときは録画の値を見る)
++      keep_original: reservation.keep_original,
+       audio_type: program?.audio_type ?? null,
+       // 番組表の行は 24 時間で消える。録り直しのときにも要るので写しておく
+       genre_detail: program?.genre_detail ?? null,
+@@ -717,6 +721,11 @@ async function pump(
+    * (そのときはエンコードのときに測る。`recorded-bml.ts`)。測れたら行に書いて、あとは渡さない。
+    * 4K の局 (TLV) は PCR を持たないので測らない (実況のコメントは録り始める予定の時刻で合わせる。`recording.tsHeadOf`)
+    */
++  /*
++   * **書く TS のドロップを数える** (フォークの独自拡張。`ts-drops.ts`)。
++   * 録り終えたときに録画の行へ書く。TLV の録画は TS ではないので数えない
++   */
++  const drops = service.transport === "ts" ? new TsDropTracker() : null;
+   let measure =
+     service.transport === "ts" &&
+     recording.ts_head === null &&
+@@ -951,6 +960,7 @@ async function pump(
+               wroteProgram = true;
+             written += out.byteLength;
+             if (!sink.write(out)) await once(sink, "drain");
++            drops?.feed(out);
+             if (measure !== null) {
+               measure.feed(out);
+               if (measure.head !== null) {
+@@ -1032,16 +1042,39 @@ async function pump(
+     return;
+   }
+ 
+-  finish(recording.id, size);
++  finish(recording.id, size, drops?.result() ?? null);
+ }
+ 
+ /** 録画完了。エンコードするならキューに積み、しないならそのまま保存先に置く */
+-function finish(recordingId: number, size: number): void {
++function finish(
++  recordingId: number,
++  size: number,
++  drops: DropStats | null = null,
++): void {
+   const at = now();
++  /*
++   * ドロップの数は録り終えたときに確定させる (フォークの独自拡張)。
++   * 再開をまたいだ録画は、前に書いた数へこの区間の分を足す
++   */
++  let dropStats = drops;
++  if (drops !== null) {
++    const before = orm()
++      .select({ drop_stats: recordings.drop_stats })
++      .from(recordings)
++      .where(eq(recordings.id, recordingId))
++      .get();
++    if (before?.drop_stats != null)
++      dropStats = addDropStats(before.drop_stats, drops);
++  }
+   // 録り終えた時刻が入った時点で「録画済み」になる (recordings.state は生成列)
+   orm()
+     .update(recordings)
+-    .set({ finished_at: at, ts_size: size, updated_at: at })
++    .set({
++      finished_at: at,
++      ts_size: size,
++      updated_at: at,
++      ...(dropStats === null ? {} : { drop_stats: dropStats }),
++    })
+     .where(eq(recordings.id, recordingId))
+     .run();
+   // 字幕のインデックスは、エンコードを待ち行列に入れ終えたころに読み始める (`caption-index.ts`)
+diff --git a/src/lib/server/ts-drop-check.ts b/src/lib/server/ts-drop-check.ts
+new file mode 100644
+index 00000000..68da27cc
+--- /dev/null
++++ b/src/lib/server/ts-drop-check.ts
+@@ -0,0 +1,83 @@
++import { eq } from "drizzle-orm";
++
++import { recordedTransport, tsPathOf } from "../source";
++import { now, orm } from "./db";
++import { fileSize } from "./fsx";
++import { recordings } from "./schema";
++import { inspectTsFile } from "./ts-drops";
++
++/**
++ * **保存済みの TS のドロップをあとから数える** (フォークの独自拡張)。
++ *
++ * 拡張前に録った録画と、取り込んだ TS は録画中の数を持っていない。
++ * 元の TS が残っている録画は、録画の詳細から検査を始めて、結果を録画中の
++ * 数と同じ列 (`recordings.drop_stats`) に書く。数え方は `ts-drops.ts` の
++ * 1 つだけを使う
++ *
++ * ファイルが大きいと読み終わるまで時間がかかるので、その場で待たせずに
++ * 裏で読む。動いている間はこのプロセスの中に印を持つ (サーバが落ちたら
++ * 印も消える。そのときは結果が書かれていないので、もう一度始められる)
++ */
++
++const running = new Set<number>();
++
++/** 検査が動いているか (録画の詳細が出す) */
++export function dropCheckRunning(id: number): boolean {
++  return running.has(id);
++}
++
++/**
++ * 検査できるか。できるなら TS のパス、できないならその理由を返す。
++ * 理由は画面にそのまま出す
++ */
++export function dropCheckTarget(recording: {
++  id: number;
++  ts_path: string | null;
++  library_path: string | null;
++  finished_at: number | null;
++}): { path: string } | { reason: string } {
++  if (recording.finished_at === null)
++    return { reason: "録画中は検査できません" };
++  const path = tsPathOf(recording);
++  if (path === null)
++    return {
++      reason:
++        "元の TS が残っていないため、ドロップを検査できません (エンコードのあとに消えています)",
++    };
++  if (recordedTransport(path) !== "ts")
++    return { reason: "TLV の録画はドロップを検査できません" };
++  if (fileSize(path) === null)
++    return { reason: "元の TS が見つからないため、ドロップを検査できません" };
++  return { path };
++}
++
++/** 検査を始める。既に動いている・検査できないときは理由を返す */
++export function startDropCheck(id: number): string | null {
++  if (running.has(id)) return "ドロップを検査しています";
++  const recording = orm()
++    .select()
++    .from(recordings)
++    .where(eq(recordings.id, id))
++    .get();
++  if (recording === undefined) return "録画が見つかりません";
++  const target = dropCheckTarget(recording);
++  if ("reason" in target) return target.reason;
++  running.add(id);
++  void (async () => {
++    try {
++      const stats = await inspectTsFile(target.path);
++      orm()
++        .update(recordings)
++        .set({ drop_stats: stats, updated_at: now() })
++        .where(eq(recordings.id, id))
++        .run();
++    } catch (error) {
++      console.warn(
++        `[ts-drops] 録画 ${id} のドロップを検査できませんでした: ${error}`,
++      );
++    } finally {
++      running.delete(id);
++    }
++  })();
++  return null;
++}
+diff --git a/src/lib/server/ts-drops.test.ts b/src/lib/server/ts-drops.test.ts
+new file mode 100644
+index 00000000..ebe288b7
+--- /dev/null
++++ b/src/lib/server/ts-drops.test.ts
+@@ -0,0 +1,104 @@
++import { describe, expect, test } from "bun:test";
++
++import { addDropStats, TsDropTracker } from "./ts-drops";
++
++/** 1 パケットを作る。af は adaptation field control (1 = ペイロードだけ、2 = adaptation だけ、3 = 両方) */
++function packet(
++  pid: number,
++  cc: number,
++  af = 1,
++  discontinuity = false,
++): Uint8Array {
++  const out = new Uint8Array(188);
++  out[0] = 0x47;
++  out[1] = (pid >> 8) & 0x1f;
++  out[2] = pid & 0xff;
++  out[3] = (af << 4) | cc;
++  if (af === 3) {
++    out[4] = 1;
++    out[5] = discontinuity ? 0x80 : 0;
++  }
++  return out;
++}
++
++function feedAll(tracker: TsDropTracker, packets: Uint8Array[]): void {
++  const all = new Uint8Array(packets.length * 188);
++  packets.forEach((p, i) => all.set(p, i * 188));
++  tracker.feed(all);
++}
++
++describe("TsDropTracker", () => {
++  test("連続していればドロップは無い", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [packet(100, 0), packet(100, 1), packet(100, 2)]);
++    expect(t.result()).toEqual({ events: 0, lost: 0, packets: 3 });
++  });
++
++  test("飛んだ幅を欠けたパケットに数える", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [packet(100, 0), packet(100, 3), packet(100, 4)]);
++    expect(t.result()).toEqual({ events: 1, lost: 2, packets: 3 });
++  });
++
++  test("PID ごとに数える", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [
++      packet(100, 0),
++      packet(200, 0),
++      packet(100, 1),
++      packet(200, 5),
++    ]);
++    expect(t.result()).toEqual({ events: 1, lost: 4, packets: 4 });
++  });
++
++  test("null パケットとペイロードの無いパケットは数えない", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [
++      packet(0x1fff, 0),
++      packet(0x1fff, 7),
++      packet(100, 0, 2),
++      packet(100, 0),
++      packet(100, 1),
++    ]);
++    expect(t.result()).toEqual({ events: 0, lost: 0, packets: 2 });
++  });
++
++  test("重複は欠けに数えない", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [packet(100, 0), packet(100, 0), packet(100, 1)]);
++    expect(t.result()).toEqual({ events: 0, lost: 0, packets: 3 });
++  });
++
++  test("不連続の印が立ったパケットは欠けに数えず、そこから数え直す", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [packet(100, 0), packet(100, 9, 3, true), packet(100, 10)]);
++    expect(t.result()).toEqual({ events: 0, lost: 0, packets: 3 });
++  });
++
++  test("パケットの途中で切れた入力を次の入力と合わせる", () => {
++    const t = new TsDropTracker();
++    const all = new Uint8Array(188 * 2);
++    all.set(packet(100, 0), 0);
++    all.set(packet(100, 2), 188);
++    t.feed(all.slice(0, 100));
++    t.feed(all.slice(100));
++    expect(t.result()).toEqual({ events: 1, lost: 1, packets: 2 });
++  });
++
++  test("CC が 15 から 0 へ回るのは連続", () => {
++    const t = new TsDropTracker();
++    feedAll(t, [packet(100, 15), packet(100, 0), packet(100, 1)]);
++    expect(t.result()).toEqual({ events: 0, lost: 0, packets: 3 });
++  });
++});
++
++describe("addDropStats", () => {
++  test("区間ごとの数を足す", () => {
++    expect(
++      addDropStats(
++        { events: 1, lost: 2, packets: 10 },
++        { events: 3, lost: 4, packets: 20 },
++      ),
++    ).toEqual({ events: 4, lost: 6, packets: 30 });
++  });
++});
+diff --git a/src/lib/server/ts-drops.ts b/src/lib/server/ts-drops.ts
+new file mode 100644
+index 00000000..8303357e
+--- /dev/null
++++ b/src/lib/server/ts-drops.ts
+@@ -0,0 +1,106 @@
++import { createReadStream } from "node:fs";
++
++import type { DropStats } from "../types";
++
++/**
++ * **TS のドロップを数える** (フォークの独自拡張)。
++ *
++ * 録画中に書くそばから数える経路 (`recorder.ts`) と、保存済みの TS をあとから
++ * 検査する経路 (`ts-drop-check.ts`) の両方が、この 1 つの実装を使う。
++ * 数え方が 2 つあると、同じ録画で違う数が出るため
++ *
++ * 数え方:
++ * - PID ごとに直前の連続性カウンタ (CC) を持ち、次に来るはずの値と比べる。
++ *   飛んでいれば不連続 1 回として、その幅を欠けたパケットの推定数に足す
++ * - null パケット (PID 0x1FFF) は数えない。放送局が帯域を埋めるためのもので、
++ *   CC が飛んでも受信の欠けではない
++ * - ペイロードの無いパケット (adaptation field だけ) は CC が進まないので数えない
++ * - discontinuity_indicator が立ったパケットは、送り側が不連続を宣言している
++ *   (局の切り替えなど) ので欠けに数えず、そこから数え直す
++ * - 同じ CC がもう一度来たものは重複なので欠けに数えない
++ */
++
++const PACKET = 188;
++const SYNC = 0x47;
++const NULL_PID = 0x1fff;
++
++export class TsDropTracker {
++  /** PID ごとの直前の CC。まだ見ていない PID は入らない */
++  #prev = new Map<number, number>();
++  #events = 0;
++  #lost = 0;
++  #packets = 0;
++  /** パケットの途中で切れた入力の残り。次の `feed` の先頭に足す */
++  #rest: Uint8Array = new Uint8Array(0);
++
++  feed(chunk: Uint8Array): void {
++    let data = chunk;
++    if (this.#rest.length > 0) {
++      data = new Uint8Array(this.#rest.length + chunk.length);
++      data.set(this.#rest);
++      data.set(chunk, this.#rest.length);
++      this.#rest = new Uint8Array(0);
++    }
++    let at = 0;
++    // 同期バイトに合わない位置は 1 バイトずつずらして探す (途中で切れた入力の続き)
++    while (at + PACKET <= data.length) {
++      if (data[at] !== SYNC) {
++        at++;
++        continue;
++      }
++      this.#packet(data, at);
++      at += PACKET;
++    }
++    // 余りは次の入力と合わせて 1 パケットにする
++    if (at < data.length) this.#rest = data.slice(at);
++  }
++
++  #packet(data: Uint8Array, at: number): void {
++    const pid = ((data[at + 1]! & 0x1f) << 8) | data[at + 2]!;
++    if (pid === NULL_PID) return;
++    const afc = (data[at + 3]! >> 4) & 0x3;
++    // ペイロードが無い (adaptation field だけ・予約値) ものは CC が進まない
++    if (afc !== 1 && afc !== 3) return;
++    const cc = data[at + 3]! & 0x0f;
++    // adaptation field があり、不連続の印が立っていれば欠けに数えず数え直す
++    if (afc === 3) {
++      const length = data[at + 4]!;
++      if (length >= 1 && (data[at + 5]! & 0x80) !== 0) {
++        this.#prev.set(pid, cc);
++        this.#packets++;
++        return;
++      }
++    }
++    const prev = this.#prev.get(pid);
++    this.#packets++;
++    this.#prev.set(pid, cc);
++    if (prev === undefined) return;
++    const expected = (prev + 1) & 0x0f;
++    if (cc === expected || cc === prev) return;
++    this.#events++;
++    this.#lost += (cc - expected + 16) & 0x0f;
++  }
++
++  /** ここまでの数。録画の途中でも読める */
++  result(): DropStats {
++    return { events: this.#events, lost: this.#lost, packets: this.#packets };
++  }
++}
++
++/** 保存済みの TS を先頭から読んで数える。大きいファイルでも少しずつ読む */
++export async function inspectTsFile(path: string): Promise<DropStats> {
++  const tracker = new TsDropTracker();
++  for await (const chunk of createReadStream(path)) {
++    tracker.feed(chunk as Uint8Array);
++  }
++  return tracker.result();
++}
++
++/** 2 つの結果を足す (録画が再開をまたいだとき、区間ごとの数を合計する) */
++export function addDropStats(a: DropStats, b: DropStats): DropStats {
++  return {
++    events: a.events + b.events,
++    lost: a.lost + b.lost,
++    packets: a.packets + b.packets,
++  };
++}
+diff --git a/src/routes/watch/[id]/+page.server.ts b/src/routes/watch/[id]/+page.server.ts
+index b78b78f6..ddbed46c 100644
+--- a/src/routes/watch/[id]/+page.server.ts
++++ b/src/routes/watch/[id]/+page.server.ts
+@@ -15,6 +15,11 @@ import { recordingFromForm, tsHeadOf } from "#lib/server/recording.js";
+ import { lastEncodeError, recordings } from "#lib/server/schema.js";
+ import { settings } from "#lib/server/settings.js";
+ import { reachable } from "#lib/server/storage.js";
++import {
++  dropCheckRunning,
++  dropCheckTarget,
++  startDropCheck,
++} from "#lib/server/ts-drop-check.js";
+ import { viewingOptions } from "#lib/server/viewing.js";
+ import { tsPathOf } from "#lib/source.js";
+ import { fromTsTime } from "#lib/ts/watch.js";
+@@ -101,6 +106,28 @@ export async function load({ params, url }) {
+     scene,
+     /** この録画の切り抜きの数 (右の列の「この録画の切り抜き」) */
+     clips: countClips({ recording: id }),
++    /**
++     * 元の TS を残すかの指定 (フォークの独自拡張)。録画の指定があればそれ、
++     * 無ければ全体設定の値と、その由来を添える
++     */
++    keepOriginal: {
++      choice: recording.keep_original,
++      effective:
++        recording.keep_original === null
++          ? settings().keepOriginal
++          : recording.keep_original === 1,
++    },
++    /**
++     * ドロップの後追い検査 (フォークの独自拡張)。数を持っていない録画で、
++     * 検査できるかと動いているかを出す。できない理由はそのまま画面に出す
++     */
++    dropCheck: (() => {
++      const target = dropCheckTarget(recording);
++      return {
++        running: dropCheckRunning(id),
++        reason: "reason" in target ? target.reason : null,
++      };
++    })(),
+     /** 開いた名前が家の中か (`#lib/host.ts` の `indoorHost`)。変換するストリームの「自動」の順に効く (`ts/playback.ts` の `pickOffer`) */
+     indoor: viewing.indoor,
+     /**
+@@ -126,6 +153,16 @@ export async function load({ params, url }) {
+ }
+ 
+ export const actions = {
++  /** ドロップの後追い検査を始める (フォークの独自拡張。裏で読み、終わると行に書く) */
++  drops: async ({ request }) => {
++    const form = await request.formData();
++    const recording = recordingFromForm(form);
++    if (recording === undefined)
++      return fail(400, { message: "録画が見つかりません" });
++    const refused = startDropCheck(recording.id);
++    if (refused !== null) return fail(409, { message: refused });
++    return { dropStarted: true };
++  },
+   /** 観終わったその場で消す (末尾はたいてい CM なので、流したまま消せる。2 回押させるのは一覧と同じ) */
+   delete: async ({ request, url }) => {
+     const form = await request.formData();
+diff --git a/src/routes/watch/[id]/+page.svelte b/src/routes/watch/[id]/+page.svelte
+index ec8db4a2..0fa85470 100644
+--- a/src/routes/watch/[id]/+page.svelte
++++ b/src/routes/watch/[id]/+page.svelte
+@@ -1108,6 +1108,36 @@
+       <div class="small muted meta num" data-testid="watch-meta">
+         {recordedDuration(rec)}・{size(rec.ts_size)}
+       </div>
++      <!-- 元の TS を残すかの指定と、ドロップの数 (フォークの独自拡張) -->
++      <div class="small muted meta" data-testid="watch-keep-original">
++        元の TS: {data.keepOriginal.effective ? "残す" : "残さない"} ({data
++          .keepOriginal.choice === null
++          ? "全体設定"
++          : "この録画の指定"})
++      </div>
++      {#if rec.drop_stats !== null}
++        <div class="small muted meta num" data-testid="watch-drops">
++          ドロップ: {rec.drop_stats.events} 回・推定 {rec.drop_stats.lost}
++          パケット欠落
++        </div>
++      {:else if data.dropCheck.running}
++        <div class="small muted meta" data-testid="watch-drops-running">
++          ドロップを検査しています…
++        </div>
++      {:else if data.dropCheck.reason !== null}
++        <div class="small muted meta" data-testid="watch-drops-reason">
++          {data.dropCheck.reason}
++        </div>
++      {:else}
++        <form method="POST" action="?/drops" use:submitting>
++          <input type="hidden" name="id" value={rec.id} />
++          <button
++            type="submit"
++            class="small secondary"
++            data-testid="watch-drop-check">ドロップを検査</button
++          >
++        </form>
++      {/if}
+       {#if data.clips > 0}
+         <a
+           class="small clips-link"

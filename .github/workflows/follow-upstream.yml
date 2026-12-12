@@ -46,6 +46,7 @@ jobs:
         if: steps.cmp.outputs.needed == true
         run: |
           python3 fork/apply_patches.py tree src
+          python3 fork/apply_patches.py extensions src fork/extensions
           cp build-osx-x64.sh src/
 
       - name: .NET 9 SDK を用意する
@@ -67,13 +68,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # 本体は独自拡張を含むのでソースから組む (fork/build-release.sh)。
+          # bun と ffmpeg はアーキに依るので本家の tarball から取る
           UP="${{ steps.cmp.outputs.up }}"
-          VER="${UP#v}"
-          mkdir -p dl dist/server dist/stage
-          gh release download "$UP" -R danything/denpa -p "denpa-${VER}-darwin-x64.tar.gz" -p "denpa-${VER}-darwin-x64.tar.gz.sha256" -D dl
-          (cd dl && shasum -a 256 -c "denpa-${VER}-darwin-x64.tar.gz.sha256")
-          tar -xzf "dl/denpa-${VER}-darwin-x64.tar.gz" -C dist/server
-          python3 fork/apply_patches.py server dist/server
+          REL="${UP}-x64.1"
+          mkdir -p dist/stage
+          (cd src && BUN=bun ../fork/build-release.sh "$REL" "$UP" "$GITHUB_WORKSPACE/dist")
+      - name: bun を用意する
+        if: steps.cmp.outputs.needed == true
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
 
       - name: tarball を組む
         if: steps.cmp.outputs.needed == true
@@ -82,8 +87,7 @@ jobs:
           VER="${UP#v}"
           cp src/out-x64-net9/denpa-agent src/out-x64-net9-tray/denpa-tray src/agent/Denpa.Agent/firmware/LICENCE.siano src/agent/Denpa.Agent/firmware/LICENSE.dib0700 dist/stage/
           (cd dist/stage && tar -czf "../denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" denpa-agent denpa-tray LICENCE.siano LICENSE.dib0700)
-          (cd dist/server && tar -czf "../denpa-${VER}-x64.1-darwin-x64.tar.gz" app bun ffmpeg font licenses mpeg2)
-          (cd dist && shasum -a 256 "denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" > "denpa-agent-${VER}-x64.1-darwin-x64.tar.gz.sha256" && shasum -a 256 "denpa-${VER}-x64.1-darwin-x64.tar.gz" > "denpa-${VER}-x64.1-darwin-x64.tar.gz.sha256")
+          (cd dist && shasum -a 256 "denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" > "denpa-agent-${VER}-x64.1-darwin-x64.tar.gz.sha256")
           ls -la dist/
 
       - name: リリースを作る
@@ -99,12 +103,16 @@ jobs:
             exit 0
           fi
           gh release create "$REL" -R "$GITHUB_REPOSITORY" \
-            --title "$REL — Intel Mac 向け (本家 $UP 追従)" \
-            --notes "本家 $UP への自動追従ビルドです。エージェントは .NET 9 で組み直してあり (最低 macOS 12.0)、Ventura でも動きます。本体は本家の darwin-x64 版に、バージョン通知をフォーク向けにするパッチ (update.js の版番号の読み方) だけを当てたものです。" \
+            --title "$REL — Ventura 対応 + 独自拡張 (本家 $UP 追従)" \
+            --notes "本家 $UP への自動追従ビルドです。エージェント (x64) は .NET 9 で組み直してあり (最低 macOS 12.0)、Ventura でも動きます。エージェント (arm64) は本家のものをそのまま使います。本体は独自拡張を含むソースから組み、両アーキ分を用意してあります。" \
             "dist/denpa-agent-${VER}-x64.1-darwin-x64.tar.gz" \
             "dist/denpa-agent-${VER}-x64.1-darwin-x64.tar.gz.sha256" \
+            "dist/denpa-agent-${VER}-x64.1-darwin-arm64.tar.gz" \
+            "dist/denpa-agent-${VER}-x64.1-darwin-arm64.tar.gz.sha256" \
             "dist/denpa-${VER}-x64.1-darwin-x64.tar.gz" \
-            "dist/denpa-${VER}-x64.1-darwin-x64.tar.gz.sha256"
+            "dist/denpa-${VER}-x64.1-darwin-x64.tar.gz.sha256" \
+            "dist/denpa-${VER}-x64.1-darwin-arm64.tar.gz" \
+            "dist/denpa-${VER}-x64.1-darwin-arm64.tar.gz.sha256"
 
       - name: install.sh と追従済みの版を更新する
         if: steps.cmp.outputs.needed == true

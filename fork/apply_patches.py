@@ -2,8 +2,9 @@
 """denpa フォークのパッチを当てる (自動追従 Actions と手元の作業で共用)。
 
 使い方:
-  apply_patches.py tree <ソースツリー>   … csproj (net9.0 化) と install.sh
+  apply_patches.py tree <ソースツリー>   … csproj (net9.0 化) と install.sh、版番号の読み方
   apply_patches.py server <展開済み本体> … 版番号の読み方 (通知をフォーク向けに)
+  apply_patches.py extensions <ソースツリー> <パッチの置き場> … 独自拡張 (fork/extensions/)
 
 アンカーが見つからなければ例外で落ちる (本家側の変更に気づけるように)。
 """
@@ -63,7 +64,36 @@ def patch_tree(root: pathlib.Path) -> None:
       "DENPA_GITHUB_API=""" + GITHUB_API + """\" \\"""
     s = s.replace(old_env, new_env, 1)
     sh.write_text(s)
+
+    # 版番号の読み方 (フォークの版番号も読めるように。ソースから組む経路用。
+    # tarball を使い回す経路では patch_server が組んだものに同じ変更を当てる)
+    upd = root / "src/lib/server/update.ts"
+    u = upd.read_text()
+    old_re = r"/^v?(\d+)\.(\d+)\.(\d+)$/"
+    assert u.count(old_re) == 1, "update.ts regex anchor"
+    u = u.replace(old_re, r"/^v?(\d+)\.(\d+)\.(\d+)(?:-.*)?$/", 1)
+    upd.write_text(u)
     print("tree patches OK")
+
+
+def patch_extensions(root: pathlib.Path, patch_dir: pathlib.Path) -> None:
+    """独自拡張 (fork/extensions/*.patch) を名前順に当てる。
+
+    当たらなければ git apply が失敗して例外で落ちる (本家側の変更に気づけるように)。
+    """
+    import subprocess
+
+    patches = sorted(patch_dir.glob("*.patch"))
+    assert patches, "extension patches not found"
+    for patch in patches:
+        subprocess.run(
+            ["git", "apply", "--check", str(patch.resolve())],
+            cwd=root, check=True,
+        )
+        subprocess.run(
+            ["git", "apply", str(patch.resolve())], cwd=root, check=True
+        )
+        print(f"extension patch OK: {patch.name}")
 
 
 def patch_server(root: pathlib.Path) -> None:
@@ -84,5 +114,7 @@ if __name__ == "__main__":
         patch_tree(path)
     elif mode == "server":
         patch_server(path)
+    elif mode == "extensions":
+        patch_extensions(path, pathlib.Path(sys.argv[3]))
     else:
         raise SystemExit(f"unknown mode: {mode}")

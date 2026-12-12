@@ -43,9 +43,13 @@ export function updateAvailable(): Available | null {
   return available;
 }
 
-/** `v1.7.1` → `[1, 7, 1]`。読めなければ null (`dev`、プレリリース) */
+/**
+ * `v1.7.1` → `[1, 7, 1]`。読めなければ null (`dev`、プレリリース)。
+ * フォークの変更: フォークの版番号 (`v2.76.0-x64.1` のような後ろ付き) も読めるようにする。
+ * これが無いと版番号の比較が無効になり、フォークの新版通知が永遠に出ない
+ */
 export function parseVersion(tag: string): [number, number, number] | null {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(tag.trim());
+  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-.*)?$/.exec(tag.trim());
   if (match === null) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
