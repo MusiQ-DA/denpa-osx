@@ -1,0 +1,48 @@
+diff --git a/src/lib/server/runtime.ts b/src/lib/server/runtime.ts
+index 0c231940..c3517d3d 100644
+--- a/src/lib/server/runtime.ts
++++ b/src/lib/server/runtime.ts
+@@ -56,8 +56,10 @@ import { serve } from "./ws";
+ let started = false;
+ /** スリープの様子を見る間隔 (ms。power.ts)。起こしてから録画を始めるまで (`WAKE_LEAD`。3 分) より十分短くする */
+ const POWER_CHECK = 30_000;
+-/** 新しいバージョンを確かめる間隔 (ms)。認証なしの GitHub API は 1 時間に 60 回まで */
+-const UPDATE_CHECK_INTERVAL = testTiming("UPDATE_CHECK_INTERVAL", 60 * 60_000);
++/** 新しいバージョンを確かめる間隔 (ms)。フォークの変更: 本家は 1 時間だが、新しい版の
++ * 通知が再起動なしでも早く出るよう 10 分にする。認証なしの GitHub API は 1 時間に
++ * 60 回までで、10 分おき (6 回/時) でも十分余裕がある */
++const UPDATE_CHECK_INTERVAL = testTiming("UPDATE_CHECK_INTERVAL", 10 * 60_000);
+ /** 局だけをエージェントから取り直す間隔 (ms)。スキャンの結果はここで届く */
+ const CHANNEL_SYNC_INTERVAL = testTiming("CHANNEL_SYNC_INTERVAL", 60_000);
+ /** 番組表を取得し直す局を選び直す間隔 (ms)。チューナーが空いているだけ並列に回すので、短くしても取り合いにはならない */
+@@ -217,7 +219,7 @@ export function start(): void {
+ 
+   /*
+    * **新しいバージョンが出ていないか、GitHub に問い合わせる** (update.ts)。起動時に 1 回と
+-   * `UPDATE_CHECK_INTERVAL` (1 時間) おき。チューナーには行かないので `DENPA_AUTOSTART=0` でも回す
++   * `UPDATE_CHECK_INTERVAL` (10 分) おき。チューナーには行かないので `DENPA_AUTOSTART=0` でも回す
+    */
+   nowAndEvery(UPDATE_CHECK_INTERVAL, "update", checkForUpdate);
+ 
+diff --git a/src/lib/server/update.ts b/src/lib/server/update.ts
+index ce257e04..bf83f8ea 100644
+--- a/src/lib/server/update.ts
++++ b/src/lib/server/update.ts
+@@ -3,7 +3,7 @@
+  *
+  * 動いているバージョン (`config.version`) はリリースのイメージと、Mac・Windows のインストーラが書く
+  * 起動スクリプト、Android のリリースの APK にだけ入っている。GitHub の
+- * 「最新のリリース」のタグを runtime.ts の `UPDATE_CHECK_INTERVAL` (1 時間) ごとに取り、向こうが新しければ設定の入口に点を付ける
++ * 「最新のリリース」のタグを runtime.ts の `UPDATE_CHECK_INTERVAL` (10 分) ごとに取り、向こうが新しければ設定の入口に点を付ける
+  * (`Shell.svelte`)。Windows の通知領域と Mac のメニューバーのアプリ (`tray/`) は、同じものを `/api/health` で読む。
+  *
+  * **リリースを消せば通知も消える。**「最新」は消したあとのバージョンになるので、次に
+@@ -35,7 +35,7 @@ interface Available {
+ type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
+ 
+ let available: Available | null = null;
+-/** 繋がらないことを警告したか。警告は 1 回だけ出す (1 時間おきに同じ警告を出さない) */
++/** 繋がらないことを警告したか。警告は 1 回だけ出す (チェックのたびに同じ警告を出さない) */
+ let warned = false;
+ 
+ /** 直近に見比べた結果。画面はこれを読むだけ */
