@@ -385,7 +385,9 @@ describe("何を出せるか (playbackPlan)", () => {
     expect(plan?.info.axis).toBe("ts");
     expect(plan?.info.broadcast).toBe("hevc");
     expect(plan?.info.offers).toEqual([
-      { codec: "hevc", way: "stream", codecs: "hvc1.2.4.L153.B0,mp4a.40.2" },
+      // 詰め替えの codecs は録画の実ストリームの SPS から組み立てる
+      // (この合成フィクスチャは level 30)。実放送の 4K は L153 で従来どおり
+      { codec: "hevc", way: "stream", codecs: "hvc1.2.4.L30.90,mp4a.40.2" },
       { codec: "h264", way: "stream", codecs: "avc1.640029,mp4a.40.2" },
       { codec: "av1", way: "stream", codecs: "av01.0.08M.08,Opus" },
     ]);

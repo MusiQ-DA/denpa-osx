@@ -56,6 +56,7 @@ import {
   type LiveFormat,
 } from "#lib/live-choice.js";
 import {
+  broadcastHevc,
   type CaptionTrack,
   CHANNEL,
   codecsFor,
@@ -81,7 +82,7 @@ import {
   parseStart,
   stcUnixMs,
 } from "#lib/ts/clock.js";
-import { Fmp4Splitter } from "#lib/ts/fmp4.js";
+import { Fmp4Splitter, readInit } from "#lib/ts/fmp4.js";
 import { KeyGate } from "#lib/ts/key-gate.js";
 import { MkvSplitter } from "#lib/ts/mkv.js";
 import { BUSY, NO_FORMAT } from "#lib/ts/playback.js";
@@ -2244,6 +2245,13 @@ class Session {
   hevcVideo = false;
 
   /**
+   * 放送の HEVC の実物の映像の codec (init の `hvcC` から読んだもの。`deliver` の `learnBroadcast`)。
+   * 4K の局は `hvc1.2.4.L153.B0`、8K の局は `hvc1.2.4.L183.B0` で、名乗る値が違う。読むまでは null で、
+   * その間の答え (`tuned`) は 4K の局の値にする (`#lib/live.ts` の `broadcastHevc`)
+   */
+  broadcastVideo: string | null = null;
+
+  /**
    * 映像のある局 (と録画) か。false なら音声だけ (`AUDIO_FORM`) で送っていて、`tuned` に `video: false` を付ける
    * (画面は段を動かさない)。作ったところ (`begin`・`openChase`) が決める
    */
@@ -2660,7 +2668,11 @@ class Session {
           : (this.channel.split("@")[0] ?? this.channel),
       // 受けた局はライブの答えだけに載せる (追っかけには付けない)
       ...(this.source === undefined ? { serviceId: this.serviceId } : {}),
-      codecs: codecsFor(this.codec, this.hevcVideo ? "hevc" : "mpeg2"),
+      codecs: codecsFor(
+        this.codec,
+        this.hevcVideo ? "hevc" : "mpeg2",
+        this.broadcastVideo,
+      ),
       codec: this.codec,
       raw: this.raw,
       rung: this.rung,
@@ -3654,6 +3666,27 @@ class Session {
   }
 
   /**
+   * init の `hvcC` から、放送の HEVC の実物の映像の codec を読む (`broadcastVideo`)。
+   * いま名乗っているものと違えば覚え直し、答え (`tuned`) を出し直すのがこのセッションの役のときは出し直す (`retell`)。
+   * TLV の局の答えは `watch` が出すので、そちらは次に繋いだときから実物の値になる
+   */
+  private learnBroadcast(init: Uint8Array): void {
+    const video = readInit(init).find((track) => track.kind === "video");
+    if (video === undefined || !/^hev?1\./.test(video.codec)) return;
+    // 入れ物の中の名前は `hvc1` で名乗る (Safari は `hev1` を受け取らない)
+    const codec = video.codec.replace(/^hev1\./, "hvc1.");
+    if (codec === this.broadcastVideo) return;
+    const before = this.broadcastVideo;
+    this.broadcastVideo = codec;
+    if (
+      this.hevcVideo &&
+      this.viewers.size > 0 &&
+      broadcastHevc(codec) !== broadcastHevc(before)
+    )
+      this.retell();
+  }
+
+  /**
    * fMP4 の init か media を 1 つ配る (`drain` が ffmpeg の出力を割ったもの、`runMmt` が詰め替えたもの)。
    * `current` はいまの ffmpeg (詰め替えはいつも) が出したものか。違えば開くまでの内訳と速さに数えない
    */
@@ -3664,6 +3697,8 @@ class Session {
         this.length.init(segment.data);
         this.opening.init ??= this.since();
       }
+      // 放送の HEVC は、実物の codec を init から読んで答えに使う (8K の局は 4K の局と level が違う)
+      if (this.passthrough || this.hevcVideo) this.learnBroadcast(segment.data);
       for (const viewer of this.viewers)
         this.hand(viewer, CHANNEL.videoInit, segment.data);
       return;
@@ -6011,7 +6046,7 @@ export function attend(connection: Connection): void {
             channelType,
             channel,
             serviceId,
-            codecs: codecsFor(codec, broadcast),
+            codecs: codecsFor(codec, broadcast, joined?.broadcastVideo),
             codec,
             raw,
             rung,

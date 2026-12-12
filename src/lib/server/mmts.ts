@@ -22,6 +22,7 @@ import { ttmlPages } from "@danything/arib/ttml";
 
 import type { Fmp4Segment } from "#lib/mp4/fmp4.js";
 import { MmtFmp4 } from "#lib/mp4/mmt.js";
+import { readInit } from "#lib/ts/fmp4.js";
 
 import { keepNewest } from "./expiring";
 import { readRecording, recordingStream } from "./recording-io";
@@ -103,6 +104,20 @@ class MmtsReader {
   }
 }
 
+/**
+ * 詰め替えた init から、映像と音声の codecs を読む (`MmtsFile.codecs`)。
+ * init が無い・映像のトラックが読めなければ null
+ */
+function initCodecs(segments: readonly Fmp4Segment[]): string | null {
+  const init = segments.find((segment) => segment.kind === "init");
+  if (init === undefined) return null;
+  const tracks = readInit(init.data);
+  const video = tracks.find((track) => track.kind === "video");
+  if (video === undefined) return null;
+  const audio = tracks.find((track) => track.kind === "audio");
+  return audio === undefined ? video.codec : `${video.codec},${audio.codec}`;
+}
+
 /** 4K の録画の先頭と尺 (`probeMmts`) */
 export interface MmtsFile {
   path: string;
@@ -112,6 +127,11 @@ export interface MmtsFile {
   head: number;
   /** 尺 (秒)。最後の映像のコマまで。読めなければ null */
   duration: number | null;
+  /**
+   * 先頭の詰め替えの init から読んだ codecs (`hvc1.2.4.L183.B0,mp4a.40.2` の形。映像と音声)。
+   * 8K の録画は 4K の録画と映像の level が違うので、再生プランはこれを名乗る。先頭で init が読めなければ null
+   */
+  codecs: string | null;
 }
 
 /**
@@ -140,8 +160,10 @@ export async function probeMmts(
   if (held?.key === key) return held.file;
   let file: MmtsFile | null = null;
   const first = new MmtsReader(serviceId);
-  first.feed(await readRecording(path, 0, SPAN_BYTES));
-  first.end();
+  const headSegments = [
+    ...first.feed(await readRecording(path, 0, SPAN_BYTES)).segments,
+    ...first.end().segments,
+  ];
   const head = first.origin;
   if (head !== null) {
     const tail = new MmtMediaReader(serviceId);
@@ -162,6 +184,7 @@ export async function probeMmts(
       size,
       head,
       duration: span !== null && span > 0 ? span : null,
+      codecs: initCodecs(headSegments),
     };
   }
   keepNewest(probed, path, { key, file }, PROBED_MOST);

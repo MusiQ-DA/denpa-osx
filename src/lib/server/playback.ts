@@ -541,7 +541,9 @@ export async function playbackPlan(
     offers.push({
       codec: "hevc",
       way: "stream",
-      codecs: /codecs="([^"]+)"/.exec(BROADCAST_HEVC)?.[1] ?? "",
+      // `.mmts` は先頭の詰め替えから読んだ実物の codecs (8K の録画は level が違う)。読めていなければ 4K の局の値
+      codecs:
+        mmts?.codecs ?? /codecs="([^"]+)"/.exec(BROADCAST_HEVC)?.[1] ?? "",
     });
   }
   for (const codec of ["h264", "av1"] as const) {

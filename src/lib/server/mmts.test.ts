@@ -74,6 +74,16 @@ describe("4K の局の録画", () => {
     expect(file.duration).toBeLessThan((60 * MPU_MS) / 1000 + 0.2);
   });
 
+  test("先頭の詰め替えの init から、映像と音声の codecs を読む", async () => {
+    const path = record("codecs.mmts", 20);
+    const file = await probe(path);
+    const [init] = await collect(mmtsFmp4(file, SERVICE, 0));
+    const tracks = readInit(init!);
+    const video = tracks.find((t) => t.kind === "video")!;
+    const audio = tracks.find((t) => t.kind === "audio")!;
+    expect(file.codecs).toBe(`${video.codec},${audio.codec}`);
+  });
+
   test("先頭から詰め替えると、init のあと時刻 0 から MPU ごとの断片が続く", async () => {
     const path = record("head.mmts", 20);
     const file = await probe(path);

@@ -2153,17 +2153,20 @@ export function playbackCore(options: PlaybackCoreOptions) {
    */
   let broadcastHevc: boolean | undefined;
 
-  /** 放送の HEVC を再生できるかを調べる (`#lib/hevc-4k.ts`) */
-  function probeBroadcastHevc(): Promise<boolean> {
-    return broadcastHevcPlayable(browserHevcProbe(pickMediaSource()?.Source));
+  /** 放送の HEVC を再生できるかを調べる (`#lib/hevc-4k.ts`)。答え (`tuned`) が名乗った型があれば、それで調べる (8K の局は 4K の局と level が違う) */
+  function probeBroadcastHevc(codecs?: string): Promise<boolean> {
+    return broadcastHevcPlayable(
+      browserHevcProbe(pickMediaSource()?.Source),
+      codecs,
+    );
   }
 
   /**
    * TS に HEVC を入れて送る 4K の局と、答え (`tuned` の `broadcast`) で分かったときに確かめる。
    * 再生できなければ H.265 をやめて次の形式に移る (`giveUpCodec`)
    */
-  function checkBroadcastHevc(): void {
-    void probeBroadcastHevc().then((playable) => {
+  function checkBroadcastHevc(codecs?: string): void {
+    void probeBroadcastHevc(codecs).then((playable) => {
       broadcastHevc = playable;
       if (!playable && codec === "hevc" && !hevcGaveUp) giveUpCodec("hevc");
     });
@@ -3074,7 +3077,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
         if (notice.codec !== "audio") codec = notice.codec;
         tuned = { ...tuned, codec, raw: false };
       }
-      if (broadcastHevc === undefined) checkBroadcastHevc();
+      if (broadcastHevc === undefined) checkBroadcastHevc(notice.codecs);
     } else if (
       notice.broadcast === "hevc" &&
       chase !== null &&
@@ -3090,7 +3093,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
         rawChosen = false;
         if (notice.codec !== "audio") codec = notice.codec;
       }
-      if (broadcastHevc === undefined) checkBroadcastHevc();
+      if (broadcastHevc === undefined) checkBroadcastHevc(notice.codecs);
     }
     const step = servedStep(notice);
     // 映像の無い局の音声だけは、混んでいて下げられなかったのではない
