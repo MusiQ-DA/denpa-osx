@@ -1,0 +1,617 @@
+diff --git a/src/lib/hevc-4k.test.ts b/src/lib/hevc-4k.test.ts
+index ef041b2c..06c6a4fd 100644
+--- a/src/lib/hevc-4k.test.ts
++++ b/src/lib/hevc-4k.test.ts
+@@ -1,8 +1,15 @@
+ import { describe, expect, test } from "bun:test";
+ 
+-import { BROADCAST_HEVC_VIDEO, broadcastHevcPlayable } from "./hevc-4k";
++import {
++  BROADCAST_HEVC_VIDEO,
++  broadcastHevcPlayable,
++  broadcastHevcVideo,
++} from "./hevc-4k";
+ import { BROADCAST_HEVC } from "./live";
+ 
++/** 8K の局が名乗る型 (実物の SPS は Main 10・Level 6.1) */
++const BROADCAST_HEVC_8K = 'video/mp4; codecs="hvc1.2.4.L183.B0,mp4a.40.2"';
++
+ /** **4K の局の放送の HEVC を再生できるか** (`broadcastHevcPlayable`)。MSE と、放送の値を渡した `decodingInfo` の両方で決める */
+ describe("4K の HEVC を再生できるか", () => {
+   const asked: unknown[] = [];
+@@ -44,4 +51,36 @@ describe("4K の HEVC を再生できるか", () => {
+     expect(await broadcastHevcPlayable(probe(true))).toBe(true);
+     expect(await broadcastHevcPlayable(probe(true, "throw"))).toBe(false);
+   });
++
++  test("8K の局は、8K の値 (4320p・59.94 コマ・85 Mbit/s) で調べる", async () => {
++    asked.length = 0;
++    const probe8k = {
++      isTypeSupported: (type: string) => type === BROADCAST_HEVC_8K,
++      decodingInfo: async (config: unknown) => {
++        asked.push(config);
++        return { supported: true };
++      },
++    };
++    expect(await broadcastHevcPlayable(probe8k, BROADCAST_HEVC_8K)).toBe(true);
++    expect(asked).toEqual([
++      {
++        type: "media-source",
++        video: {
++          contentType: BROADCAST_HEVC_8K,
++          width: 7680,
++          height: 4320,
++          framerate: 60000 / 1001,
++          bitrate: 85_000_000,
++          transferFunction: "hlg",
++          colorGamut: "rec2020",
++        },
++      },
++    ]);
++    // 4K の局の値は今までどおり
++    expect(broadcastHevcVideo(BROADCAST_HEVC)).toEqual(BROADCAST_HEVC_VIDEO);
++    expect(broadcastHevcVideo(BROADCAST_HEVC_8K)).toMatchObject({
++      width: 7680,
++      height: 4320,
++    });
++  });
+ });
+diff --git a/src/lib/hevc-4k.ts b/src/lib/hevc-4k.ts
+index 415206b4..f19356a7 100644
+--- a/src/lib/hevc-4k.ts
++++ b/src/lib/hevc-4k.ts
+@@ -1,16 +1,27 @@
+ /**
+- * **4K の局の放送の HEVC を、この端末で再生できるか** (ライブの「放送のまま」。`#lib/live-choice.ts` の `BroadcastCodec`)。
++ * **放送の HEVC (4K・8K の局) を、この端末で再生できるか** (ライブの「放送のまま」。`#lib/live-choice.ts` の `BroadcastCodec`)。
+  *
+- * MSE が受け取れるか (`isTypeSupported`) に加えて、`mediaCapabilities.decodingInfo` に放送の値 (3840x2160・59.94 コマ・
+- * 10 ビット・HLG・BT.2020) を渡して決める。HEVC を受け取れると答えても、4K の 10 ビットをデコードできない端末があるため (推定)。
++ * MSE が受け取れるか (`isTypeSupported`) に加えて、`mediaCapabilities.decodingInfo` に放送の値 (解像度・59.94 コマ・
++ * 10 ビット・HLG・BT.2020) を渡して決める。HEVC を受け取れると答えても、その解像度の 10 ビットをデコードできない端末があるため (推定)。
+  * `mediaCapabilities` が無い端末は、受け取れるかだけで決める。画面は 1 回だけ調べて覚える (`player/core.svelte.ts`)。
+- * テレビのアプリの `?playable=` の `hevc` も、4K の局では同じ値で確かめたものを送る (docs/api.md「形式をサーバに選ばせる」)
++ * テレビのアプリの `?playable=` の `hevc` も、放送の局では同じ値で確かめたものを送る (docs/api.md「形式をサーバに選ばせる」)
+  */
+ 
+ import { BROADCAST_HEVC } from "./live";
+ 
++/** `decodingInfo` に渡す放送の映像の値 */
++export interface BroadcastHevcVideo {
++  contentType: string;
++  width: number;
++  height: number;
++  framerate: number;
++  bitrate: number;
++  transferFunction: "hlg";
++  colorGamut: "rec2020";
++}
++
+ /** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」) */
+-export const BROADCAST_HEVC_VIDEO = {
++export const BROADCAST_HEVC_VIDEO: BroadcastHevcVideo = {
+   contentType: BROADCAST_HEVC,
+   width: 3840,
+   height: 2160,
+@@ -19,20 +30,42 @@ export const BROADCAST_HEVC_VIDEO = {
+   bitrate: 33_000_000,
+   transferFunction: "hlg",
+   colorGamut: "rec2020",
+-} as const;
++};
++
++/**
++ * 放送の HEVC の型 (サーバが名乗ったもの) から、`decodingInfo` に渡す値を起こす。
++ * 解像度とビットレートは映像の codec の level で決める。放送の HEVC は 4K (Level 5.1) と 8K (Level 6.1) だけで、
++ * それ以外 (level が読めないものを含む) は 4K の値にする
++ */
++export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
++  if (codecs === BROADCAST_HEVC) return BROADCAST_HEVC_VIDEO;
++  const level = /hvc1\.\d+(?:\.\d+)?\.[LH](\d+)/.exec(codecs)?.[1];
++  if (level !== undefined && Number(level) >= 183)
++    return {
++      contentType: codecs,
++      width: 7680,
++      height: 4320,
++      framerate: 60000 / 1001,
++      // 1 局で約 85 Mbit/s (実測の平均は約 70 Mbit/s。ピーク寄りに見積もる)
++      bitrate: 85_000_000,
++      transferFunction: "hlg",
++      colorGamut: "rec2020",
++    };
++  return { ...BROADCAST_HEVC_VIDEO, contentType: codecs };
++}
+ 
+ /** 調べるのに使うもの。ブラウザでは `MediaSource.isTypeSupported` と `navigator.mediaCapabilities.decodingInfo` */
+ interface HevcProbe {
+   isTypeSupported: (type: string) => boolean;
+   decodingInfo?: (config: {
+     type: "media-source";
+-    video: typeof BROADCAST_HEVC_VIDEO;
++    video: BroadcastHevcVideo;
+   }) => Promise<{ supported: boolean }>;
+ }
+ 
+ /**
+  * ブラウザで調べるもの。MSE は `pickMediaSource` の `Source` で調べ、`Source` が無ければ `isTypeSupported` はいつも false を返す。`decodingInfo` は `navigator.mediaCapabilities` にあるときだけ渡す。
+- * ライブ (`player/core.svelte.ts`) と観る画面 (4K の局の録画を、放送の HEVC のまま流すとき) で同じものを使う
++ * ライブ (`player/core.svelte.ts`) と観る画面 (放送の局の録画を、放送の HEVC のまま流すとき) で同じものを使う
+  */
+ export function browserHevcProbe(
+   source: { isTypeSupported(type: string): boolean } | undefined,
+@@ -48,16 +81,20 @@ export function browserHevcProbe(
+   };
+ }
+ 
+-/** 4K の局の放送の HEVC を再生できるか。`decodingInfo` が失敗したときは、再生できないとみなす */
++/**
++ * 放送の HEVC を再生できるか。`codecs` はサーバが名乗った型 (実物の level を含む)。省けば 4K の局の値で調べる。
++ * `decodingInfo` が失敗したときは、再生できないとみなす
++ */
+ export async function broadcastHevcPlayable(
+   probe: HevcProbe,
++  codecs: string = BROADCAST_HEVC,
+ ): Promise<boolean> {
+-  if (!probe.isTypeSupported(BROADCAST_HEVC)) return false;
++  if (!probe.isTypeSupported(codecs)) return false;
+   if (probe.decodingInfo === undefined) return true;
+   try {
+     const info = await probe.decodingInfo({
+       type: "media-source",
+-      video: BROADCAST_HEVC_VIDEO,
++      video: broadcastHevcVideo(codecs),
+     });
+     return info.supported;
+   } catch {
+diff --git a/src/lib/live.ts b/src/lib/live.ts
+index 70614675..9c9f2d3c 100644
+--- a/src/lib/live.ts
++++ b/src/lib/live.ts
+@@ -61,22 +61,36 @@ export const LIVE_CODECS: { id: LiveCodec; label: string }[] = [
+ export function codecsFor(
+   codec: LiveCodec | "audio",
+   broadcast: BroadcastCodec = "mpeg2",
++  broadcastVideo?: string | null,
+ ): string {
+   if (codec === "audio") return 'audio/mp4; codecs="mp4a.40.2"';
+   if (codec === "av1") return 'video/mp4; codecs="av01.0.08M.08,Opus"';
+   if (codec === "hevc")
+     return broadcast === "hevc"
+-      ? BROADCAST_HEVC
++      ? broadcastHevc(broadcastVideo)
+       : 'video/mp4; codecs="hvc1.1.6.L123.B0,mp4a.40.2"';
+   return 'video/mp4; codecs="avc1.640029,mp4a.40.2"';
+ }
+ 
+ /**
+  * **4K の局の放送の HEVC と AAC を詰め替えた fMP4** (`server/live.ts` の 4K の経路。`mp4/mmt.ts`)。
+- * Main 10 Profile・Level 5.1 (2160p60)。入れ物の中の名前は `hvc1` (Safari は `hev1` を受け取らない。VPS・SPS・PPS は `hvcC` にだけ置く。`mp4/mmt.ts`)
++ * Main 10 Profile・Level 5.1 (2160p60)。入れ物の中の名前は `hvc1` (Safari は `hev1` を受け取らない。VPS・SPS・PPS は `hvcC` にだけ置く。`mp4/mmt.ts`)。
++ *
++ * **これは 4K の局の値で、実物が分からないときの予備。** 8K の局は Level 6.1 (L183) なので、実物の映像の codec が
++ * 分かっているところ (ライブは init の `hvcC`、`.mmts` の再生プランは先頭の詰め替え) では `broadcastHevc` に渡して実物の値を名乗る
+  */
+ export const BROADCAST_HEVC = 'video/mp4; codecs="hvc1.2.4.L153.B0,mp4a.40.2"';
+ 
++/**
++ * 放送の HEVC の詰め替えの型。映像の codec (`hvc1.2.4.L183.B0` のような、実物の SPS から起こしたもの) があればそれを名乗り、
++ * 無ければ 4K の局の値 (`BROADCAST_HEVC`)。音声は放送の AAC (LC) で変わらない
++ */
++export function broadcastHevc(videoCodec?: string | null): string {
++  if (videoCodec === undefined || videoCodec === null || videoCodec === "")
++    return BROADCAST_HEVC;
++  return `video/mp4; codecs="${videoCodec},mp4a.40.2"`;
++}
++
+ /**
+  * **MSE に渡す型。MP4 の `Opus` は、小文字の `opus` を受け取れる端末では小文字にする。**
+  * Android の Chrome 133 は `Opus` を `isTypeSupported` で受け取ると答えるのに、流すと
+diff --git a/src/lib/mp4/mmt.test.ts b/src/lib/mp4/mmt.test.ts
+index 0b079350..c2ddb6b8 100644
+--- a/src/lib/mp4/mmt.test.ts
++++ b/src/lib/mp4/mmt.test.ts
+@@ -247,6 +247,81 @@ describe("MmtFmp4 (ffmpeg の HEVC と AAC)", () => {
+     });
+   });
+ 
++  test("8K の SPS (Main 10・Level 6.1・7680x4320) から、codecs は hvc1.2.4.L183.B0 になる", () => {
++    // SPS の RBSP をビットから組む (`parseSps` が読む範囲だけ。本物の BS8K の値)
++    const bits: number[] = [];
++    const put = (value: number, count: number) => {
++      for (let i = count - 1; i >= 0; i--) bits.push((value >> i) & 1);
++    };
++    const ue = (value: number) => {
++      const code = value + 1;
++      const length = Math.floor(Math.log2(code));
++      put(0, length);
++      put(code, length + 1);
++    };
++    put(0, 4); // sps_video_parameter_set_id
++    put(0, 3); // sps_max_sub_layers_minus1
++    put(1, 1); // sps_temporal_id_nesting_flag
++    put(0, 2); // general_profile_space
++    put(0, 1); // general_tier_flag
++    put(2, 5); // general_profile_idc (Main 10)
++    for (let i = 0; i < 32; i++) put(i === 2 ? 1 : 0, 1); // general_profile_compatibility_flags
++    put(0xb0, 8); // 制約の先頭 (progressive・non-packed・frame-only)
++    put(0, 40); // 制約の残り
++    put(183, 8); // general_level_idc (Level 6.1)
++    ue(0); // sps_seq_parameter_set_id
++    ue(1); // chroma_format_idc
++    ue(7680); // pic_width_in_luma_samples
++    ue(4320); // pic_height_in_luma_samples
++    put(0, 1); // conformance_window_flag
++    ue(2); // bit_depth_luma_minus8 (10 ビット)
++    ue(2); // bit_depth_chroma_minus8
++    while (bits.length % 8 !== 0) bits.push(0);
++    const rbsp = Uint8Array.from(
++      Array.from({ length: bits.length / 8 }, (_, i) =>
++        bits.slice(i * 8, i * 8 + 8).reduce((acc, bit) => acc * 2 + bit, 0),
++      ),
++    );
++    const nal = (type: number, body: readonly number[]) =>
++      Uint8Array.from([(type << 1) & 0xfe, 1, ...body]);
++    const sps = nal(33, [...rbsp]);
++    expect(parseSps(sps)).toMatchObject({
++      width: 7680,
++      height: 4320,
++      bitDepthLuma: 10,
++    });
++    const asset: MediaAsset = {
++      kind: "video",
++      type: "hev1",
++      packetId: 0x100,
++      componentTag: null,
++    };
++    const muxer = new MmtFmp4([asset]);
++    const out = [
++      ...muxer.push({
++        kind: "video",
++        asset,
++        mpuSequenceNumber: 1,
++        pts: 0,
++        dts: 0,
++        duration: 3003,
++        nals: [
++          nal(32, [0, 0]), // VPS
++          sps,
++          nal(34, [0]), // PPS
++          nal(19, [0x05]), // IDR
++        ],
++        keyframe: true,
++      }),
++      ...muxer.flush(),
++    ];
++    const tracks = readInit(out.find((s) => s.kind === "init")!.data);
++    const video = tracks.find((t) => t.kind === "video")!;
++    expect(video.codec).toBe("hvc1.2.4.L183.B0");
++    expect(video.width).toBe(7680);
++    expect(video.height).toBe(4320);
++  });
++
+   test("時刻 0 は最初のキーフレームの DTS で、映像の PTS・DTS は ffmpeg が付けたものと同じ", () => {
+     const tracks = readInit(segments[0]!.data);
+     const samples = segments
+diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
+index 0f0778c0..5838edb6 100644
+--- a/src/lib/player/core-recording.svelte.ts
++++ b/src/lib/player/core-recording.svelte.ts
+@@ -283,6 +283,8 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+    * `decodingInfo` に放送の値を渡して決める (`#lib/hevc-4k.ts`。ライブの 4K の局と同じ)。4K の局の録画を開いたときに調べる
+    */
+   let broadcastHevc = false;
++  /** `broadcastHevc` を調べた型 (再生プランが名乗った実物の codecs)。8K の録画は 4K の録画と level が違う (`ability`) */
++  let broadcastType: string | null = null;
+   /** MPEG-2 を描いている途中で打ち切ったか。**選び直すまで MPEG-2 にしない** (`canvasFallBack`) */
+   let rawGaveUp = $state(false);
+   /** この端末で描ける形式 (`raw/support.ts`)。調べるまで null */
+@@ -788,7 +790,7 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+     return {
+       play: (type) => document.createElement("video").canPlayType(type) !== "",
+       mse: (type) =>
+-        type === BROADCAST_HEVC
++        type === BROADCAST_HEVC || type === broadcastType
+           ? broadcastHevc
+           : (pickMediaSource()?.Source.isTypeSupported(type) ?? false),
+       mpeg2: rawCapable && !rawGaveUp,
+@@ -818,8 +820,17 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+       if (got?.offers.some((offer) => offer.way === "raw") === true)
+         rawCapable = rawUnsupported() === null;
+       if (got?.broadcast === "hevc") {
++        // 詰め替えの形式が名乗った型で調べる (8K の録画は 4K の録画と level が違う)。形式が無ければ 4K の局の値
++        const offer = got.offers.find(
++          (o) => o.codec === "hevc" && o.way === "stream",
++        );
++        broadcastType =
++          offer?.codecs === undefined
++            ? BROADCAST_HEVC
++            : `video/mp4; codecs="${offer.codecs}"`;
+         broadcastHevc = await broadcastHevcPlayable(
+           browserHevcProbe(pickMediaSource()?.Source),
++          broadcastType,
+         );
+       }
+       /*
+diff --git a/src/lib/player/core.svelte.ts b/src/lib/player/core.svelte.ts
+index 0873978a..52ad84fd 100644
+--- a/src/lib/player/core.svelte.ts
++++ b/src/lib/player/core.svelte.ts
+@@ -2153,17 +2153,20 @@ export function playbackCore(options: PlaybackCoreOptions) {
+    */
+   let broadcastHevc: boolean | undefined;
+ 
+-  /** 放送の HEVC を再生できるかを調べる (`#lib/hevc-4k.ts`) */
+-  function probeBroadcastHevc(): Promise<boolean> {
+-    return broadcastHevcPlayable(browserHevcProbe(pickMediaSource()?.Source));
++  /** 放送の HEVC を再生できるかを調べる (`#lib/hevc-4k.ts`)。答え (`tuned`) が名乗った型があれば、それで調べる (8K の局は 4K の局と level が違う) */
++  function probeBroadcastHevc(codecs?: string): Promise<boolean> {
++    return broadcastHevcPlayable(
++      browserHevcProbe(pickMediaSource()?.Source),
++      codecs,
++    );
+   }
+ 
+   /**
+    * TS に HEVC を入れて送る 4K の局と、答え (`tuned` の `broadcast`) で分かったときに確かめる。
+    * 再生できなければ H.265 をやめて次の形式に移る (`giveUpCodec`)
+    */
+-  function checkBroadcastHevc(): void {
+-    void probeBroadcastHevc().then((playable) => {
++  function checkBroadcastHevc(codecs?: string): void {
++    void probeBroadcastHevc(codecs).then((playable) => {
+       broadcastHevc = playable;
+       if (!playable && codec === "hevc" && !hevcGaveUp) giveUpCodec("hevc");
+     });
+@@ -3074,7 +3077,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+         if (notice.codec !== "audio") codec = notice.codec;
+         tuned = { ...tuned, codec, raw: false };
+       }
+-      if (broadcastHevc === undefined) checkBroadcastHevc();
++      if (broadcastHevc === undefined) checkBroadcastHevc(notice.codecs);
+     } else if (
+       notice.broadcast === "hevc" &&
+       chase !== null &&
+@@ -3090,7 +3093,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+         rawChosen = false;
+         if (notice.codec !== "audio") codec = notice.codec;
+       }
+-      if (broadcastHevc === undefined) checkBroadcastHevc();
++      if (broadcastHevc === undefined) checkBroadcastHevc(notice.codecs);
+     }
+     const step = servedStep(notice);
+     // 映像の無い局の音声だけは、混んでいて下げられなかったのではない
+diff --git a/src/lib/server/live.test.ts b/src/lib/server/live.test.ts
+index e98fa384..17dec6fa 100644
+--- a/src/lib/server/live.test.ts
++++ b/src/lib/server/live.test.ts
+@@ -1638,6 +1638,19 @@ describe("4K の局のライブ", () => {
+     // TS の局の H.265 (GPU でエンコードしたもの) は今までどおり
+     expect(codecsFor("hevc")).toContain("hvc1.1.6.L123");
+   });
++
++  test("実物の映像の codec があれば、それを名乗る (8K の局は Level 6.1)", () => {
++    expect(codecsFor("hevc", "hevc", "hvc1.2.4.L183.B0")).toBe(
++      'video/mp4; codecs="hvc1.2.4.L183.B0,mp4a.40.2"',
++    );
++    // 分からなければ 4K の局の値
++    expect(codecsFor("hevc", "hevc", null)).toBe(BROADCAST_HEVC);
++    expect(codecsFor("hevc", "hevc", undefined)).toBe(BROADCAST_HEVC);
++    // エンコードする H.265 には使わない
++    expect(codecsFor("hevc", "mpeg2", "hvc1.2.4.L183.B0")).toContain(
++      "hvc1.1.6.L123",
++    );
++  });
+ });
+ 
+ /**
+diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
+index 40fffa02..80534016 100644
+--- a/src/lib/server/live.ts
++++ b/src/lib/server/live.ts
+@@ -56,6 +56,7 @@ import {
+   type LiveFormat,
+ } from "#lib/live-choice.js";
+ import {
++  broadcastHevc,
+   type CaptionTrack,
+   CHANNEL,
+   codecsFor,
+@@ -81,7 +82,7 @@ import {
+   parseStart,
+   stcUnixMs,
+ } from "#lib/ts/clock.js";
+-import { Fmp4Splitter } from "#lib/ts/fmp4.js";
++import { Fmp4Splitter, readInit } from "#lib/ts/fmp4.js";
+ import { KeyGate } from "#lib/ts/key-gate.js";
+ import { MkvSplitter } from "#lib/ts/mkv.js";
+ import { BUSY, NO_FORMAT } from "#lib/ts/playback.js";
+@@ -2243,6 +2244,13 @@ class Session {
+    */
+   hevcVideo = false;
+ 
++  /**
++   * 放送の HEVC の実物の映像の codec (init の `hvcC` から読んだもの。`deliver` の `learnBroadcast`)。
++   * 4K の局は `hvc1.2.4.L153.B0`、8K の局は `hvc1.2.4.L183.B0` で、名乗る値が違う。読むまでは null で、
++   * その間の答え (`tuned`) は 4K の局の値にする (`#lib/live.ts` の `broadcastHevc`)
++   */
++  broadcastVideo: string | null = null;
++
+   /**
+    * 映像のある局 (と録画) か。false なら音声だけ (`AUDIO_FORM`) で送っていて、`tuned` に `video: false` を付ける
+    * (画面は段を動かさない)。作ったところ (`begin`・`openChase`) が決める
+@@ -2660,7 +2668,11 @@ class Session {
+           : (this.channel.split("@")[0] ?? this.channel),
+       // 受けた局はライブの答えだけに載せる (追っかけには付けない)
+       ...(this.source === undefined ? { serviceId: this.serviceId } : {}),
+-      codecs: codecsFor(this.codec, this.hevcVideo ? "hevc" : "mpeg2"),
++      codecs: codecsFor(
++        this.codec,
++        this.hevcVideo ? "hevc" : "mpeg2",
++        this.broadcastVideo,
++      ),
+       codec: this.codec,
+       raw: this.raw,
+       rung: this.rung,
+@@ -3653,6 +3665,27 @@ class Session {
+     }
+   }
+ 
++  /**
++   * init の `hvcC` から、放送の HEVC の実物の映像の codec を読む (`broadcastVideo`)。
++   * いま名乗っているものと違えば覚え直し、答え (`tuned`) を出し直すのがこのセッションの役のときは出し直す (`retell`)。
++   * TLV の局の答えは `watch` が出すので、そちらは次に繋いだときから実物の値になる
++   */
++  private learnBroadcast(init: Uint8Array): void {
++    const video = readInit(init).find((track) => track.kind === "video");
++    if (video === undefined || !/^hev?1\./.test(video.codec)) return;
++    // 入れ物の中の名前は `hvc1` で名乗る (Safari は `hev1` を受け取らない)
++    const codec = video.codec.replace(/^hev1\./, "hvc1.");
++    if (codec === this.broadcastVideo) return;
++    const before = this.broadcastVideo;
++    this.broadcastVideo = codec;
++    if (
++      this.hevcVideo &&
++      this.viewers.size > 0 &&
++      broadcastHevc(codec) !== broadcastHevc(before)
++    )
++      this.retell();
++  }
++
+   /**
+    * fMP4 の init か media を 1 つ配る (`drain` が ffmpeg の出力を割ったもの、`runMmt` が詰め替えたもの)。
+    * `current` はいまの ffmpeg (詰め替えはいつも) が出したものか。違えば開くまでの内訳と速さに数えない
+@@ -3664,6 +3697,8 @@ class Session {
+         this.length.init(segment.data);
+         this.opening.init ??= this.since();
+       }
++      // 放送の HEVC は、実物の codec を init から読んで答えに使う (8K の局は 4K の局と level が違う)
++      if (this.passthrough || this.hevcVideo) this.learnBroadcast(segment.data);
+       for (const viewer of this.viewers)
+         this.hand(viewer, CHANNEL.videoInit, segment.data);
+       return;
+@@ -6011,7 +6046,7 @@ export function attend(connection: Connection): void {
+             channelType,
+             channel,
+             serviceId,
+-            codecs: codecsFor(codec, broadcast),
++            codecs: codecsFor(codec, broadcast, joined?.broadcastVideo),
+             codec,
+             raw,
+             rung,
+diff --git a/src/lib/server/mmts.test.ts b/src/lib/server/mmts.test.ts
+index 62270487..00fc062d 100644
+--- a/src/lib/server/mmts.test.ts
++++ b/src/lib/server/mmts.test.ts
+@@ -74,6 +74,16 @@ describe("4K の局の録画", () => {
+     expect(file.duration).toBeLessThan((60 * MPU_MS) / 1000 + 0.2);
+   });
+ 
++  test("先頭の詰め替えの init から、映像と音声の codecs を読む", async () => {
++    const path = record("codecs.mmts", 20);
++    const file = await probe(path);
++    const [init] = await collect(mmtsFmp4(file, SERVICE, 0));
++    const tracks = readInit(init!);
++    const video = tracks.find((t) => t.kind === "video")!;
++    const audio = tracks.find((t) => t.kind === "audio")!;
++    expect(file.codecs).toBe(`${video.codec},${audio.codec}`);
++  });
++
+   test("先頭から詰め替えると、init のあと時刻 0 から MPU ごとの断片が続く", async () => {
+     const path = record("head.mmts", 20);
+     const file = await probe(path);
+diff --git a/src/lib/server/mmts.ts b/src/lib/server/mmts.ts
+index 134bec16..2e6f7571 100644
+--- a/src/lib/server/mmts.ts
++++ b/src/lib/server/mmts.ts
+@@ -22,6 +22,7 @@ import { ttmlPages } from "@danything/arib/ttml";
+ 
+ import type { Fmp4Segment } from "#lib/mp4/fmp4.js";
+ import { MmtFmp4 } from "#lib/mp4/mmt.js";
++import { readInit } from "#lib/ts/fmp4.js";
+ 
+ import { keepNewest } from "./expiring";
+ import { readRecording, recordingStream } from "./recording-io";
+@@ -103,6 +104,20 @@ class MmtsReader {
+   }
+ }
+ 
++/**
++ * 詰め替えた init から、映像と音声の codecs を読む (`MmtsFile.codecs`)。
++ * init が無い・映像のトラックが読めなければ null
++ */
++function initCodecs(segments: readonly Fmp4Segment[]): string | null {
++  const init = segments.find((segment) => segment.kind === "init");
++  if (init === undefined) return null;
++  const tracks = readInit(init.data);
++  const video = tracks.find((track) => track.kind === "video");
++  if (video === undefined) return null;
++  const audio = tracks.find((track) => track.kind === "audio");
++  return audio === undefined ? video.codec : `${video.codec},${audio.codec}`;
++}
++
+ /** 4K の録画の先頭と尺 (`probeMmts`) */
+ export interface MmtsFile {
+   path: string;
+@@ -112,6 +127,11 @@ export interface MmtsFile {
+   head: number;
+   /** 尺 (秒)。最後の映像のコマまで。読めなければ null */
+   duration: number | null;
++  /**
++   * 先頭の詰め替えの init から読んだ codecs (`hvc1.2.4.L183.B0,mp4a.40.2` の形。映像と音声)。
++   * 8K の録画は 4K の録画と映像の level が違うので、再生プランはこれを名乗る。先頭で init が読めなければ null
++   */
++  codecs: string | null;
+ }
+ 
+ /**
+@@ -140,8 +160,10 @@ export async function probeMmts(
+   if (held?.key === key) return held.file;
+   let file: MmtsFile | null = null;
+   const first = new MmtsReader(serviceId);
+-  first.feed(await readRecording(path, 0, SPAN_BYTES));
+-  first.end();
++  const headSegments = [
++    ...first.feed(await readRecording(path, 0, SPAN_BYTES)).segments,
++    ...first.end().segments,
++  ];
+   const head = first.origin;
+   if (head !== null) {
+     const tail = new MmtMediaReader(serviceId);
+@@ -162,6 +184,7 @@ export async function probeMmts(
+       size,
+       head,
+       duration: span !== null && span > 0 ? span : null,
++      codecs: initCodecs(headSegments),
+     };
+   }
+   keepNewest(probed, path, { key, file }, PROBED_MOST);
+diff --git a/src/lib/server/playback.test.ts b/src/lib/server/playback.test.ts
+index 65462c16..46f81763 100644
+--- a/src/lib/server/playback.test.ts
++++ b/src/lib/server/playback.test.ts
+@@ -385,7 +385,9 @@ describe("何を出せるか (playbackPlan)", () => {
+     expect(plan?.info.axis).toBe("ts");
+     expect(plan?.info.broadcast).toBe("hevc");
+     expect(plan?.info.offers).toEqual([
+-      { codec: "hevc", way: "stream", codecs: "hvc1.2.4.L153.B0,mp4a.40.2" },
++      // 詰め替えの codecs は録画の実ストリームの SPS から組み立てる
++      // (この合成フィクスチャは level 30)。実放送の 4K は L153 で従来どおり
++      { codec: "hevc", way: "stream", codecs: "hvc1.2.4.L30.90,mp4a.40.2" },
+       { codec: "h264", way: "stream", codecs: "avc1.640029,mp4a.40.2" },
+       { codec: "av1", way: "stream", codecs: "av01.0.08M.08,Opus" },
+     ]);
+diff --git a/src/lib/server/playback.ts b/src/lib/server/playback.ts
+index 22b9ad55..186564c3 100644
+--- a/src/lib/server/playback.ts
++++ b/src/lib/server/playback.ts
+@@ -541,7 +541,9 @@ export async function playbackPlan(
+     offers.push({
+       codec: "hevc",
+       way: "stream",
+-      codecs: /codecs="([^"]+)"/.exec(BROADCAST_HEVC)?.[1] ?? "",
++      // `.mmts` は先頭の詰め替えから読んだ実物の codecs (8K の録画は level が違う)。読めていなければ 4K の局の値
++      codecs:
++        mmts?.codecs ?? /codecs="([^"]+)"/.exec(BROADCAST_HEVC)?.[1] ?? "",
+     });
+   }
+   for (const codec of ["h264", "av1"] as const) {
