@@ -111,6 +111,13 @@
     映像の codec だけにし、MSE の `isTypeSupported` は今までどおり組のまま
     確かめる。
 
+13. **更新チェックの間隔を 10 分に短縮する** (`13-update-check-interval.patch`)
+    新しい版を確かめる間隔 (`src/lib/server/runtime.ts` の
+    `UPDATE_CHECK_INTERVAL`) は本家は 1 時間で、新しい版が出ても通知は
+    次のチェック (最大で 1 時間後) まで出なかった。既定値を 10 分にする。
+    認証なしの GitHub API は 1 時間に 60 回までで、10 分おき (6 回/時) でも
+    十分余裕がある。テスト用の上書き (`testTiming` の環境変数) はそのまま。
+
 ### 自動追従
 
 - `fork/apply_patches.py` / `.github/workflows/follow-upstream.yml`: 本家の新版への
