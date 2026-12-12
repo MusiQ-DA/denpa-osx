@@ -11,7 +11,7 @@
 import pathlib
 import sys
 
-FORK_REPO = "MusiQ-DA/denpa-osx-x64"
+FORK_REPO = "MusiQ-DA/denpa-osx"
 GITHUB_API = f"https://api.github.com/repos/{FORK_REPO}"
 
 

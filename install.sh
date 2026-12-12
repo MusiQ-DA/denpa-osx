@@ -50,7 +50,7 @@
 set -euo pipefail
 
 # フォークの変更: 取得先はこのフォーク (Intel Mac 用の tarball をここで配る)
-REPO=MusiQ-DA/denpa-osx-x64
+REPO=MusiQ-DA/denpa-osx
 URL=http://localhost:3000
 GENKAN_URL=http://denpa.localhost
 DENPA_DIR="${DENPA_HOME:-$HOME/denpa}"
@@ -586,7 +586,7 @@ mac_register_server() {
     for kv in \
       "NODE_ENV=production" \
       "DENPA_VERSION=$version" \
-      "DENPA_GITHUB_API=https://api.github.com/repos/MusiQ-DA/denpa-osx-x64" \
+      "DENPA_GITHUB_API=https://api.github.com/repos/MusiQ-DA/denpa-osx" \
       "DENPA_DB=$DATA/denpa.db" \
       "RAW_DIR=$MEDIA/recorded" \
       "ENCODED_DIR=$MEDIA/library" \

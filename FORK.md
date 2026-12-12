@@ -78,7 +78,7 @@ fork/build-release.sh v2.76.0-x64.2 v2.76.0 <出力先>   # 本体 (両アーキ
 ## 入れ方
 
 ```
-curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx-x64/osx-x64-ventura/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx-x64-ventura/install.sh | sudo bash
 ```
 
 - install.sh の取得先 (REPO) はこのフォークになっていて、最新リリースから

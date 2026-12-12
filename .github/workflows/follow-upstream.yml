@@ -121,5 +121,5 @@ jobs:
           cp src/install.sh install.sh
           echo "$UP" > fork/BASE_VERSION
           git add install.sh fork/BASE_VERSION
-          git -c user.name="denpa-osx-x64 follow bot" -c user.email="musiq-da@users.noreply.github.com" commit -m "本家 $UP に自動追従 (install.sh と追従済み版の更新)"
+          git -c user.name="denpa-osx follow bot" -c user.email="musiq-da@users.noreply.github.com" commit -m "本家 $UP に自動追従 (install.sh と追従済み版の更新)"
           git push
