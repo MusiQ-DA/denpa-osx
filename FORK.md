@@ -88,6 +88,16 @@
    どおりプレリリースとして読めない (tree パッチの緩和で読めてしまっていた分も
    この拡張で戻る)。
 
+11. **チューナー一覧の null でよいキーを境界で揃える** (`11-tuner-nullable-fill.patch`)
+    形式の確認 (`shape.tolerate`) は、どこか 1 か所でも形式が違うと来たものを
+    そのまま返す。そのため、キーを省いて書く実装 (Mirakurun ブリッジは `signal` を
+    返さず、種別に `BS4K` を含む) では `signal` が undefined のまま画面に渡り、
+    `signal !== null` を見てから `signal.locked` を読む受信設定が落ちて
+    「ページを開けませんでした (500)」になっていた。`tunerList` で、宣言上
+    null でよいキー (rank / device / lnb / channel / error / signal) が無ければ
+    null に揃え、以降は型のとおりに触れるようにする。種別などの値は来たまま
+    通す (未知の種別は画面側がそのまま出す)。
+
 ### 自動追従
 
 - `fork/apply_patches.py` / `.github/workflows/follow-upstream.yml`: 本家の新版への
