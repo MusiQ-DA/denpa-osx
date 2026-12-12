@@ -1,0 +1,4871 @@
+diff --git a/drizzle/0062_complete_wilson_fisk.sql b/drizzle/0062_complete_wilson_fisk.sql
+new file mode 100644
+index 00000000..b4b2e0e0
+--- /dev/null
++++ b/drizzle/0062_complete_wilson_fisk.sql
+@@ -0,0 +1,32 @@
++CREATE TABLE `quality_events` (
++	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
++	`at` integer NOT NULL,
++	`kind` text NOT NULL,
++	`device` text DEFAULT '' NOT NULL,
++	`screen` text,
++	`service_id` integer,
++	`reason` text,
++	`from_step` text,
++	`to_step` text,
++	`note` text,
++	`codec` text,
++	`throughput` integer,
++	`need` integer,
++	`capacity` integer,
++	`speed` real,
++	`ahead` real,
++	`manual` integer,
++	`dropped` integer,
++	`total_frames` integer,
++	`stalls` integer,
++	`duration_ms` integer,
++	`encoder` text,
++	`hardware` integer,
++	`encode_speed` real,
++	`signal_cn` real,
++	`signal_unit` text,
++	`signal_locked` integer,
++	`strength_dbm` real
++);
++--> statement-breakpoint
++CREATE INDEX `quality_events_at` ON `quality_events` (`at`);
+\ No newline at end of file
+diff --git a/drizzle/meta/0062_snapshot.json b/drizzle/meta/0062_snapshot.json
+new file mode 100644
+index 00000000..a5fa3edc
+--- /dev/null
++++ b/drizzle/meta/0062_snapshot.json
+@@ -0,0 +1,3502 @@
++{
++  "version": "6",
++  "dialect": "sqlite",
++  "id": "9eebe87f-26c2-4388-859f-ca0bd3ac4af2",
++  "prevId": "4e1ede0b-e8cd-4cd8-9215-48413ceefff7",
++  "tables": {
++    "agent_channels": {
++      "name": "agent_channels",
++      "columns": {
++        "agent_id": {
++          "name": "agent_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "type": {
++          "name": "type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "channel": {
++          "name": "channel",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "network_id": {
++          "name": "network_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "transport_stream_id": {
++          "name": "transport_stream_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "transport": {
++          "name": "transport",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "agent_channels_ts": {
++          "name": "agent_channels_ts",
++          "columns": [
++            "type",
++            "network_id",
++            "transport_stream_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {
++        "agent_channels_agent_id_type_channel_pk": {
++          "columns": [
++            "agent_id",
++            "type",
++            "channel"
++          ],
++          "name": "agent_channels_agent_id_type_channel_pk"
++        }
++      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "agent_faults": {
++      "name": "agent_faults",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "agent_id": {
++          "name": "agent_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "at": {
++          "name": "at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "text": {
++          "name": "text",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "context": {
++          "name": "context",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'[]'"
++        }
++      },
++      "indexes": {
++        "agent_faults_line": {
++          "name": "agent_faults_line",
++          "columns": [
++            "agent_id",
++            "at",
++            "text"
++          ],
++          "isUnique": true
++        },
++        "agent_faults_at": {
++          "name": "agent_faults_at",
++          "columns": [
++            "at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "agents": {
++      "name": "agents",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "origin": {
++          "name": "origin",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "cert": {
++          "name": "cert",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "fingerprint": {
++          "name": "fingerprint",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "from_env": {
++          "name": "from_env",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "position": {
++          "name": "position",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "added_at": {
++          "name": "added_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "agents_fingerprint_unique": {
++          "name": "agents_fingerprint_unique",
++          "columns": [
++            "fingerprint"
++          ],
++          "isUnique": true
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "api_tokens": {
++      "name": "api_tokens",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "token_hash": {
++          "name": "token_hash",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "last_used_at": {
++          "name": "last_used_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "revoked_at": {
++          "name": "revoked_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "created_by": {
++          "name": "created_by",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "api_tokens_token_hash_unique": {
++          "name": "api_tokens_token_hash_unique",
++          "columns": [
++            "token_hash"
++          ],
++          "isUnique": true
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "app_cookies": {
++      "name": "app_cookies",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "value_hash": {
++          "name": "value_hash",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "token_id": {
++          "name": "token_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "app_cookies_value_hash_unique": {
++          "name": "app_cookies_value_hash_unique",
++          "columns": [
++            "value_hash"
++          ],
++          "isUnique": true
++        },
++        "app_cookies_token": {
++          "name": "app_cookies_token",
++          "columns": [
++            "token_id"
++          ],
++          "isUnique": false
++        },
++        "app_cookies_expires": {
++          "name": "app_cookies_expires",
++          "columns": [
++            "expires_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {
++        "app_cookies_token_id_api_tokens_id_fk": {
++          "name": "app_cookies_token_id_api_tokens_id_fk",
++          "tableFrom": "app_cookies",
++          "tableTo": "api_tokens",
++          "columnsFrom": [
++            "token_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "caption_index": {
++      "name": "caption_index",
++      "columns": {
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "version": {
++          "name": "version",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "state": {
++          "name": "state",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "library_path": {
++          "name": "library_path",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "ts_path": {
++          "name": "ts_path",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "encode_skip": {
++          "name": "encode_skip",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "lines": {
++          "name": "lines",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "error": {
++          "name": "error",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "attempts": {
++          "name": "attempts",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "retry_at": {
++          "name": "retry_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "caption_lines": {
++      "name": "caption_lines",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "at_ms": {
++          "name": "at_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "language": {
++          "name": "language",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 1
++        },
++        "text": {
++          "name": "text",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "caption_lines_recording": {
++          "name": "caption_lines_recording",
++          "columns": [
++            "recording_id",
++            "at_ms"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "card_contracts": {
++      "name": "card_contracts",
++      "columns": {
++        "card_id": {
++          "name": "card_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "state": {
++          "name": "state",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "code": {
++          "name": "code",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "valid_until": {
++          "name": "valid_until",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "decode_ok": {
++          "name": "decode_ok",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "decoded_at": {
++          "name": "decoded_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "checked_at": {
++          "name": "checked_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {
++        "card_contracts_card_id_service_id_pk": {
++          "columns": [
++            "card_id",
++            "service_id"
++          ],
++          "name": "card_contracts_card_id_service_id_pk"
++        }
++      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "channel_changes": {
++      "name": "channel_changes",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "type": {
++          "name": "type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "text": {
++          "name": "text",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "at": {
++          "name": "at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "seen_at": {
++          "name": "seen_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "channel_reception": {
++      "name": "channel_reception",
++      "columns": {
++        "agent_id": {
++          "name": "agent_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "type": {
++          "name": "type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "channel": {
++          "name": "channel",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "ok_at": {
++          "name": "ok_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "failed_at": {
++          "name": "failed_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "failing_since": {
++          "name": "failing_since",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "failures": {
++          "name": "failures",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "unreceivable": {
++          "name": "unreceivable",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {
++        "channel_reception_agent_id_type_channel_pk": {
++          "columns": [
++            "agent_id",
++            "type",
++            "channel"
++          ],
++          "name": "channel_reception_agent_id_type_channel_pk"
++        }
++      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "clips": {
++      "name": "clips",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "taken_at": {
++          "name": "taken_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "place": {
++          "name": "place",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "event_id": {
++          "name": "event_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "program_start_at": {
++          "name": "program_start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "program_name": {
++          "name": "program_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "service_name": {
++          "name": "service_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "offset_ms": {
++          "name": "offset_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "captions": {
++          "name": "captions",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "search_text": {
++          "name": "search_text",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "file": {
++          "name": "file",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "width": {
++          "name": "width",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "height": {
++          "name": "height",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "bytes": {
++          "name": "bytes",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "has_captions": {
++          "name": "has_captions",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "has_comments": {
++          "name": "has_comments",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "show_captions": {
++          "name": "show_captions",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "show_comments": {
++          "name": "show_comments",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        }
++      },
++      "indexes": {
++        "clips_taken": {
++          "name": "clips_taken",
++          "columns": [
++            "taken_at"
++          ],
++          "isUnique": false
++        },
++        "clips_recording": {
++          "name": "clips_recording",
++          "columns": [
++            "recording_id"
++          ],
++          "isUnique": false
++        },
++        "clips_service": {
++          "name": "clips_service",
++          "columns": [
++            "service_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "cm_materials": {
++      "name": "cm_materials",
++      "columns": {
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "version": {
++          "name": "version",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "data": {
++          "name": "data",
++          "type": "blob",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {
++        "cm_materials_recording_id_recordings_id_fk": {
++          "name": "cm_materials_recording_id_recordings_id_fk",
++          "tableFrom": "cm_materials",
++          "tableTo": "recordings",
++          "columnsFrom": [
++            "recording_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "deleted_recordings": {
++      "name": "deleted_recordings",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_name": {
++          "name": "service_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "series": {
++          "name": "series",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "extended": {
++          "name": "extended",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_episode": {
++          "name": "series_episode",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "start_at": {
++          "name": "start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "length_ms": {
++          "name": "length_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "watched_at": {
++          "name": "watched_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "deleted_recordings_start": {
++          "name": "deleted_recordings_start",
++          "columns": [
++            "start_at"
++          ],
++          "isUnique": false
++        },
++        "deleted_recordings_series": {
++          "name": "deleted_recordings_series",
++          "columns": [
++            "series"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "device_codes": {
++      "name": "device_codes",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "device_code_hash": {
++          "name": "device_code_hash",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "user_code": {
++          "name": "user_code",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "source": {
++          "name": "source",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "last_polled_at": {
++          "name": "last_polled_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "approved_at": {
++          "name": "approved_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "approved_by": {
++          "name": "approved_by",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "consumed_at": {
++          "name": "consumed_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "device_codes_device_code_hash_unique": {
++          "name": "device_codes_device_code_hash_unique",
++          "columns": [
++            "device_code_hash"
++          ],
++          "isUnique": true
++        },
++        "device_codes_user_code_unique": {
++          "name": "device_codes_user_code_unique",
++          "columns": [
++            "user_code"
++          ],
++          "isUnique": true
++        },
++        "device_codes_expires": {
++          "name": "device_codes_expires",
++          "columns": [
++            "expires_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "encode_jobs": {
++      "name": "encode_jobs",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "kind": {
++          "name": "kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'encode'"
++        },
++        "state": {
++          "name": "state",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'queued'"
++        },
++        "phase": {
++          "name": "phase",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'encode'"
++        },
++        "percent": {
++          "name": "percent",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "eta_ms": {
++          "name": "eta_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "log": {
++          "name": "log",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "attempts": {
++          "name": "attempts",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "error": {
++          "name": "error",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "started_at": {
++          "name": "started_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "finished_at": {
++          "name": "finished_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "encode_jobs_state": {
++          "name": "encode_jobs_state",
++          "columns": [
++            "state",
++            "id"
++          ],
++          "isUnique": false
++        },
++        "encode_jobs_recording": {
++          "name": "encode_jobs_recording",
++          "columns": [
++            "recording_id",
++            "id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "encode_measurements": {
++      "name": "encode_measurements",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "rig": {
++          "name": "rig",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "purpose": {
++          "name": "purpose",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "encoder": {
++          "name": "encoder",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "kind": {
++          "name": "kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "identity": {
++          "name": "identity",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "codec": {
++          "name": "codec",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "point": {
++          "name": "point",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "rung": {
++          "name": "rung",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "speed": {
++          "name": "speed",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "cores": {
++          "name": "cores",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "cpu_seconds": {
++          "name": "cpu_seconds",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "maxrss": {
++          "name": "maxrss",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "bytes": {
++          "name": "bytes",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "xpsnr": {
++          "name": "xpsnr",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "latency_ms": {
++          "name": "latency_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "parallel": {
++          "name": "parallel",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "busy": {
++          "name": "busy",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "error": {
++          "name": "error",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "unfit": {
++          "name": "unfit",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "measured_at": {
++          "name": "measured_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "encode_measurements_key": {
++          "name": "encode_measurements_key",
++          "columns": [
++            "rig",
++            "purpose",
++            "encoder",
++            "kind",
++            "codec",
++            "rung",
++            "point"
++          ],
++          "isUnique": true
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "jikkyo_link": {
++      "name": "jikkyo_link",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "token": {
++          "name": "token",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "issued_at": {
++          "name": "issued_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "logo_records": {
++      "name": "logo_records",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "started_at": {
++          "name": "started_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "channel": {
++          "name": "channel",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "origin": {
++          "name": "origin",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "opened_ms": {
++          "name": "opened_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "outcome": {
++          "name": "outcome",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "received": {
++          "name": "received",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "found": {
++          "name": "found",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "packets": {
++          "name": "packets",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "errors": {
++          "name": "errors",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "pmt": {
++          "name": "pmt",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "es_pids": {
++          "name": "es_pids",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "es_packets": {
++          "name": "es_packets",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "dii": {
++          "name": "dii",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "ddb": {
++          "name": "ddb",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "sdtt": {
++          "name": "sdtt",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "logo_records_started": {
++          "name": "logo_records_started",
++          "columns": [
++            "started_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "niconico_link": {
++      "name": "niconico_link",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "user_id": {
++          "name": "user_id",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "access_token": {
++          "name": "access_token",
++          "type": "blob",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "refresh_token": {
++          "name": "refresh_token",
++          "type": "blob",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "access_expires_at": {
++          "name": "access_expires_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "linked_at": {
++          "name": "linked_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "linked_by": {
++          "name": "linked_by",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "lost_at": {
++          "name": "lost_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "programs": {
++      "name": "programs",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "network_id": {
++          "name": "network_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "event_id": {
++          "name": "event_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "start_at": {
++          "name": "start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "end_at": {
++          "name": "end_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "extended": {
++          "name": "extended",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "genres": {
++          "name": "genres",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "genre_detail": {
++          "name": "genre_detail",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "is_free": {
++          "name": "is_free",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "audio_type": {
++          "name": "audio_type",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "audios": {
++          "name": "audios",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "video_type": {
++          "name": "video_type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "video_resolution": {
++          "name": "video_resolution",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "copy_never": {
++          "name": "copy_never",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "contract_verification": {
++          "name": "contract_verification",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_id": {
++          "name": "series_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_repeat": {
++          "name": "series_repeat",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_episode": {
++          "name": "series_episode",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_last_episode": {
++          "name": "series_last_episode",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_name": {
++          "name": "series_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "programs_time": {
++          "name": "programs_time",
++          "columns": [
++            "start_at",
++            "end_at"
++          ],
++          "isUnique": false
++        },
++        "programs_service_time": {
++          "name": "programs_service_time",
++          "columns": [
++            "service_id",
++            "start_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "quality_events": {
++      "name": "quality_events",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "at": {
++          "name": "at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "kind": {
++          "name": "kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "device": {
++          "name": "device",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "screen": {
++          "name": "screen",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "reason": {
++          "name": "reason",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "from_step": {
++          "name": "from_step",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "to_step": {
++          "name": "to_step",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "note": {
++          "name": "note",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "codec": {
++          "name": "codec",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "throughput": {
++          "name": "throughput",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "need": {
++          "name": "need",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "capacity": {
++          "name": "capacity",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "speed": {
++          "name": "speed",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "ahead": {
++          "name": "ahead",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "manual": {
++          "name": "manual",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "dropped": {
++          "name": "dropped",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "total_frames": {
++          "name": "total_frames",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "stalls": {
++          "name": "stalls",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "duration_ms": {
++          "name": "duration_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "encoder": {
++          "name": "encoder",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "hardware": {
++          "name": "hardware",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "encode_speed": {
++          "name": "encode_speed",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "signal_cn": {
++          "name": "signal_cn",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "signal_unit": {
++          "name": "signal_unit",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "signal_locked": {
++          "name": "signal_locked",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "strength_dbm": {
++          "name": "strength_dbm",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "quality_events_at": {
++          "name": "quality_events_at",
++          "columns": [
++            "at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "ranking_link": {
++      "name": "ranking_link",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "token": {
++          "name": "token",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "slot": {
++          "name": "slot",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "next_at": {
++          "name": "next_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "sent_at": {
++          "name": "sent_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "failed_at": {
++          "name": "failed_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "failure": {
++          "name": "failure",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "joined_at": {
++          "name": "joined_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "ranking_sent": {
++      "name": "ranking_sent",
++      "columns": {
++        "network_id": {
++          "name": "network_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "event_id": {
++          "name": "event_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "start_at": {
++          "name": "start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "end_at": {
++          "name": "end_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "digest": {
++          "name": "digest",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {
++        "ranking_sent_network_id_service_id_event_id_pk": {
++          "columns": [
++            "network_id",
++            "service_id",
++            "event_id"
++          ],
++          "name": "ranking_sent_network_id_service_id_event_id_pk"
++        }
++      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "ranking_watched": {
++      "name": "ranking_watched",
++      "columns": {
++        "network_id": {
++          "name": "network_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "event_id": {
++          "name": "event_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "start_at": {
++          "name": "start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "end_at": {
++          "name": "end_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_name": {
++          "name": "service_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "genres": {
++          "name": "genres",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "reserved": {
++          "name": "reserved",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "recorded": {
++          "name": "recorded",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "live_ms": {
++          "name": "live_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "timeshift_ms": {
++          "name": "timeshift_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        }
++      },
++      "indexes": {
++        "ranking_watched_recording": {
++          "name": "ranking_watched_recording",
++          "columns": [
++            "recording_id"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {
++        "ranking_watched_network_id_service_id_event_id_pk": {
++          "columns": [
++            "network_id",
++            "service_id",
++            "event_id"
++          ],
++          "name": "ranking_watched_network_id_service_id_event_id_pk"
++        }
++      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "recorded_history": {
++      "name": "recorded_history",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_name": {
++          "name": "service_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "end_at": {
++          "name": "end_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "source": {
++          "name": "source",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "recorded_history_source_unique": {
++          "name": "recorded_history_source_unique",
++          "columns": [
++            "source"
++          ],
++          "isUnique": true
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "recordings": {
++      "name": "recordings",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "reservation_id": {
++          "name": "reservation_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "program_id": {
++          "name": "program_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "agent_id": {
++          "name": "agent_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_name": {
++          "name": "service_name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "series": {
++          "name": "series",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "subtitle": {
++          "name": "subtitle",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "extended": {
++          "name": "extended",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "start_at": {
++          "name": "start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "end_at": {
++          "name": "end_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "audio_type": {
++          "name": "audio_type",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "ts_path": {
++          "name": "ts_path",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "imported_ts": {
++          "name": "imported_ts",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "ts_size": {
++          "name": "ts_size",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "keep_original": {
++          "name": "keep_original",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "drop_stats": {
++          "name": "drop_stats",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "place_pending": {
++          "name": "place_pending",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "library_path": {
++          "name": "library_path",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "hevc_path": {
++          "name": "hevc_path",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "alt_path": {
++          "name": "alt_path",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "finished_at": {
++          "name": "finished_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "error": {
++          "name": "error",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "cm_ranges": {
++          "name": "cm_ranges",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "genre_detail": {
++          "name": "genre_detail",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "audios": {
++          "name": "audios",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_episode": {
++          "name": "series_episode",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_last_episode": {
++          "name": "series_last_episode",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "series_repeat": {
++          "name": "series_repeat",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "duration_ms": {
++          "name": "duration_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "fps": {
++          "name": "fps",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "deleted_at": {
++          "name": "deleted_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "deleted_reason": {
++          "name": "deleted_reason",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "state": {
++          "name": "state",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "generated": {
++            "as": "(\n        CASE\n            WHEN deleted_at IS NOT NULL THEN 'deleted'\n            WHEN error IS NOT NULL THEN 'failed'\n            WHEN finished_at IS NULL THEN 'recording'\n            WHEN library_path IS NOT NULL THEN 'available'\n            ELSE 'recorded'\n        END)",
++            "type": "virtual"
++          }
++        },
++        "cm_note": {
++          "name": "cm_note",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "video_loss": {
++          "name": "video_loss",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "cm_kept": {
++          "name": "cm_kept",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "encode_skip": {
++          "name": "encode_skip",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "record_from": {
++          "name": "record_from",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "record_to": {
++          "name": "record_to",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "ts_head": {
++          "name": "ts_head",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "resume_ms": {
++          "name": "resume_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "watched_at": {
++          "name": "watched_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "recordings_state": {
++          "name": "recordings_state",
++          "columns": [
++            "state"
++          ],
++          "isUnique": false
++        },
++        "recordings_start": {
++          "name": "recordings_start",
++          "columns": [
++            "\"start_at\" DESC"
++          ],
++          "isUnique": false
++        },
++        "recordings_program": {
++          "name": "recordings_program",
++          "columns": [
++            "program_id"
++          ],
++          "isUnique": false
++        },
++        "recordings_series": {
++          "name": "recordings_series",
++          "columns": [
++            "series"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "reservations": {
++      "name": "reservations",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "program_id": {
++          "name": "program_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "rule_id": {
++          "name": "rule_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "description": {
++          "name": "description",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "start_at": {
++          "name": "start_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "end_at": {
++          "name": "end_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "priority": {
++          "name": "priority",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 2
++        },
++        "manual": {
++          "name": "manual",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "encode": {
++          "name": "encode",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "keep_original": {
++          "name": "keep_original",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "state": {
++          "name": "state",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'scheduled'"
++        },
++        "started_at": {
++          "name": "started_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "retimed_at": {
++          "name": "retimed_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "canceled_by": {
++          "name": "canceled_by",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "decided_at": {
++          "name": "decided_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "claimed_from": {
++          "name": "claimed_from",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "conflict_reason": {
++          "name": "conflict_reason",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "record_from": {
++          "name": "record_from",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "record_to": {
++          "name": "record_to",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "reservations_program_id_unique": {
++          "name": "reservations_program_id_unique",
++          "columns": [
++            "program_id"
++          ],
++          "isUnique": true
++        },
++        "reservations_state_time": {
++          "name": "reservations_state_time",
++          "columns": [
++            "state",
++            "start_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "rules": {
++      "name": "rules",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "keyword": {
++          "name": "keyword",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "ignore_keyword": {
++          "name": "ignore_keyword",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "search_fields": {
++          "name": "search_fields",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'name'"
++        },
++        "service_ids": {
++          "name": "service_ids",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_types": {
++          "name": "service_types",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "genres": {
++          "name": "genres",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "time_from": {
++          "name": "time_from",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "time_to": {
++          "name": "time_to",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "weekdays": {
++          "name": "weekdays",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "enabled": {
++          "name": "enabled",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "priority": {
++          "name": "priority",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 1
++        },
++        "dedupe": {
++          "name": "dedupe",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "skip_earlier": {
++          "name": "skip_earlier",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "keep_original": {
++          "name": "keep_original",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "decided_at": {
++          "name": "decided_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "source": {
++          "name": "source",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "series_heads": {
++      "name": "series_heads",
++      "columns": {
++        "key": {
++          "name": "key",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "last_adopted": {
++          "name": "last_adopted",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "series_titles": {
++      "name": "series_titles",
++      "columns": {
++        "station": {
++          "name": "station",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "series": {
++          "name": "series",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "title": {
++          "name": "title",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "titles": {
++          "name": "titles",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "movie_only": {
++          "name": "movie_only",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "last_seen": {
++          "name": "last_seen",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "series_titles_last_seen": {
++          "name": "series_titles_last_seen",
++          "columns": [
++            "last_seen"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {
++        "series_titles_station_series_pk": {
++          "columns": [
++            "station",
++            "series"
++          ],
++          "name": "series_titles_station_series_pk"
++        }
++      },
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "services": {
++      "name": "services",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "network_id": {
++          "name": "network_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "type": {
++          "name": "type",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "service_type": {
++          "name": "service_type",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 1
++        },
++        "transport_stream_id": {
++          "name": "transport_stream_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "remote_control_key": {
++          "name": "remote_control_key",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "has_logo": {
++          "name": "has_logo",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "0"
++        },
++        "decodable": {
++          "name": "decodable",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "epg_readable": {
++          "name": "epg_readable",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "transport": {
++          "name": "transport",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "'ts'"
++        },
++        "listed": {
++          "name": "listed",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "hidden": {
++          "name": "hidden",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "gguide": {
++          "name": "gguide",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "epg_at": {
++          "name": "epg_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "sessions": {
++      "name": "sessions",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "subject": {
++          "name": "subject",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "name": {
++          "name": "name",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "expires_at": {
++          "name": "expires_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "sessions_expires": {
++          "name": "sessions_expires",
++          "columns": [
++            "expires_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "settings": {
++      "name": "settings",
++      "columns": {
++        "key": {
++          "name": "key",
++          "type": "text",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "value": {
++          "name": "value",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "webhooks": {
++      "name": "webhooks",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "url": {
++          "name": "url",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "events": {
++          "name": "events",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "enabled": {
++          "name": "enabled",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "1"
++        },
++        "last_status": {
++          "name": "last_status",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "last_sent_at": {
++          "name": "last_sent_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "created_at": {
++          "name": "created_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    }
++  },
++  "views": {},
++  "enums": {},
++  "_meta": {
++    "schemas": {},
++    "tables": {},
++    "columns": {}
++  },
++  "internal": {
++    "indexes": {
++      "recordings_start": {
++        "columns": {
++          "\"start_at\" DESC": {
++            "isExpression": true
++          }
++        }
++      }
++    }
++  }
++}
+\ No newline at end of file
+diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
+index 00737096..928334eb 100644
+--- a/drizzle/meta/_journal.json
++++ b/drizzle/meta/_journal.json
+@@ -435,6 +435,13 @@
+       "when": 1797042405810,
+       "tag": "0061_furry_skullbuster",
+       "breakpoints": true
++    },
++    {
++      "idx": 62,
++      "version": "6",
++      "when": 1797064013854,
++      "tag": "0062_complete_wilson_fisk",
++      "breakpoints": true
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/src/lib/playback-log.test.ts b/src/lib/playback-log.test.ts
+index 859f94a3..49d2157a 100644
+--- a/src/lib/playback-log.test.ts
++++ b/src/lib/playback-log.test.ts
+@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+ import { type AdaptSample, RungAdapter } from "./adapt";
+ import {
+   loadPlayback,
++  onPlaybackRecorded,
+   parsePlayback,
+   PLAYBACK_KEEP,
+   type PlaybackEvent,
+@@ -10,6 +11,7 @@ import {
+   playbackSource,
+   playbackText,
+   pushPlayback,
++  rememberPlayback,
+   REPEAT_GAP,
+ } from "./playback-log";
+ 
+@@ -220,3 +222,24 @@ describe("段を動かす判断を端末に覚える", () => {
+     });
+   });
+ });
++
++describe("覚えた記録を受け取る側 (フォーク独自拡張6)", () => {
++  afterEach(() => onPlaybackRecorded(null));
++
++  test("覚えたときに渡し、同じ判断が続くあいだは渡し直さない", () => {
++    const got: PlaybackEvent[] = [];
++    onPlaybackRecorded((e) => got.push(e));
++    const first = event({
++      at: BASE + 100_000_000,
++      reason: "decode",
++      from: 2,
++      to: 3,
++    });
++    rememberPlayback(first);
++    rememberPlayback({ ...first, at: first.at + 1_000 });
++    expect(got).toEqual([first]);
++    const later = { ...first, at: first.at + REPEAT_GAP };
++    rememberPlayback(later);
++    expect(got).toEqual([first, later]);
++  });
++});
+diff --git a/src/lib/playback-log.ts b/src/lib/playback-log.ts
+index 717da3fc..5e8b3f41 100644
+--- a/src/lib/playback-log.ts
++++ b/src/lib/playback-log.ts
+@@ -176,11 +176,26 @@ export function loadPlayback(): PlaybackEvent[] {
+  */
+ let recent: PlaybackEvent[] = [];
+ 
++/** 覚えた記録を受け取る側 (フォーク独自拡張6。サーバへ送る `quality-report.ts` が差す)。差されていなければ何もしない */
++let recorded: ((event: PlaybackEvent) => void) | null = null;
++
++/** 覚えた記録の受け取り手を差す。外すときは null */
++export function onPlaybackRecorded(
++  fn: ((event: PlaybackEvent) => void) | null,
++): void {
++  recorded = fn;
++}
++
+ /** 1 件覚える */
+ export function rememberPlayback(event: PlaybackEvent): void {
+   recent = recent.filter((earlier) => event.at - earlier.at < REPEAT_GAP);
+   if (recent.some((earlier) => repeats(earlier, event))) return;
+   recent.push(event);
++  try {
++    recorded?.(event);
++  } catch {
++    // 受け取る側の失敗で、端末に覚えることを止めない
++  }
+   const list = loadPlayback();
+   const next = pushPlayback(list, event);
+   if (next.length !== list.length || next.at(-1) !== list.at(-1))
+diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
+index 9ee0e39e..0f0778c0 100644
+--- a/src/lib/player/core-recording.svelte.ts
++++ b/src/lib/player/core-recording.svelte.ts
+@@ -71,6 +71,7 @@ import { playable, RecordingFeed } from "#lib/player/feed-recording.js";
+ import { type MediaWaitEvent, waitingAfter } from "#lib/player/media-wait.js";
+ import { emptyVideo, rangesOf } from "#lib/player/mse-sink.js";
+ import { Note } from "#lib/player/notes.svelte.js";
++import { installQualityReporter } from "#lib/quality-report.js";
+ import { canvasSupport, rawUnsupported } from "#lib/raw/support.js";
+ import {
+   type RemuxPlayer,
+@@ -175,6 +176,8 @@ export interface RecordingPlaybackOptions {
+ }
+ 
+ export function recordingPlayback(options: RecordingPlaybackOptions) {
++  // 段の判断をサーバにも残す (フォーク独自拡張6。録画は局を持たないので serviceId は null)
++  installQualityReporter(() => ({ serviceId: null }));
+   const { hooks } = options;
+   const rec = $derived(options.recording());
+   /** 映像を入れる箱。canvas で描くときは映像の canvas をここに差し込み、BML はこれを動かす (`DataBroadcast` の `placeVideo`) */
+diff --git a/src/lib/player/core.svelte.ts b/src/lib/player/core.svelte.ts
+index ce5124a5..0873978a 100644
+--- a/src/lib/player/core.svelte.ts
++++ b/src/lib/player/core.svelte.ts
+@@ -117,6 +117,10 @@ import {
+   type Still,
+ } from "#lib/player/mse-sink.js";
+ import { Note } from "#lib/player/notes.svelte.js";
++import {
++  installQualityReporter,
++  sendQualitySummary,
++} from "#lib/quality-report.js";
+ import type { RawEngine } from "#lib/raw/engine.js";
+ import type { GrabSize, RawInput } from "#lib/raw/messages.js";
+ import {
+@@ -389,6 +393,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
+   /** 映像の無い局でデータ放送を自動で開いたか。閉じたあとに開き直さない。局を替えたら (`tune` の `keepList` が false) 下ろす */
+   let openedVideoless = false;
+   const adapter = new RungAdapter();
++  // 段の判断をサーバにも残す (フォーク独自拡張6)。局は送る時点で読む
++  installQualityReporter(() => ({ serviceId: tuned?.serviceId ?? null }));
+   /** 放送に対する遅れの伸び (`AdaptSample.lag`)。リクエストし直すたびに測り直す */
+   const lagMeter = new LagMeter();
+   /** 測った回線の速さ (`AdaptSample.capacity`。`probeLink`)。まだ測っていなければ null */
+@@ -710,6 +716,64 @@ export function playbackCore(options: PlaybackCoreOptions) {
+    * ([stream.md](../../../docs/stream.md#一瞬止まって遅延が増えていく))
+    */
+   let stalls = $state(0);
++
++  /**
++   * 画質の区切りの貯め (フォーク独自拡張6)。選局 (と形式の作り直し) ごとに、捨てたコマと
++   * 詰まった回数をサーバへ送る (`quality-report.ts`)。`dropped` と `stalls` は別々の所で
++   * 0 に戻るので、戻る前に「寄せた所まで」を覚えて差だけ寄せる
++   */
++  const quality = {
++    dropped: 0,
++    stalls: 0,
++    droppedMark: 0,
++    stallsMark: 0,
++    began: Date.now(),
++    service: null as number | null,
++    total0: 0,
++  };
++
++  /** 出したコマの通しの数 (数えられなければ null) */
++  function qualityTotal(): number | null {
++    const total = element?.getVideoPlaybackQuality?.().totalVideoFrames;
++    return total === undefined ? null : total;
++  }
++
++  /** `dropped` のまだ寄せていないぶんを貯めへ寄せる */
++  function qualityDropped(): void {
++    quality.dropped += dropped - quality.droppedMark;
++    quality.droppedMark = dropped;
++  }
++
++  /** `stalls` のまだ寄せていないぶんを貯めへ寄せる */
++  function qualityStalls(): void {
++    quality.stalls += stalls - quality.stallsMark;
++    quality.stallsMark = stalls;
++  }
++
++  /** 区切りを送って数え直す。5 秒未満の区切りは送らない */
++  function closeQualitySegment(next: number | null): void {
++    qualityDropped();
++    qualityStalls();
++    const now = Date.now();
++    if (quality.service !== null && now - quality.began >= 5_000) {
++      const total = qualityTotal();
++      sendQualitySummary({
++        at: now,
++        screen: "live",
++        serviceId: quality.service,
++        dropped: quality.dropped,
++        totalFrames:
++          total === null ? null : Math.max(0, total - quality.total0),
++        stalls: quality.stalls,
++        durationMs: now - quality.began,
++      });
++    }
++    quality.dropped = 0;
++    quality.stalls = 0;
++    quality.began = now;
++    quality.service = next;
++    quality.total0 = qualityTotal() ?? 0;
++  }
+   /** 映した 1 枚ごとに `pace` を回した最後の時刻 (ms。`PACE_EVERY`) */
+   let pacedAt = 0;
+   /**
+@@ -1743,6 +1807,9 @@ export function playbackCore(options: PlaybackCoreOptions) {
+    * 必要は無い (`setAudio`)。MediaSource を作り直す `start` からも通る
+    */
+   function clear(): void {
++    // 画質の区切りへ寄せる (フォーク独自拡張6。`dropped` はこのあと 0 に戻る)
++    qualityDropped();
++    quality.droppedMark = 0;
+     // 前の MSE に並んでいる塊は足さない (`ours`)。開く前なら、開いても何もしない
+     sink?.destroy();
+     sink = null;
+@@ -1785,6 +1852,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+    * @param keepList 選んでいる字幕を残すか (`forget`)。同じ局へ繋ぎ直すときだけ true
+    */
+   function reset(keepList = false): void {
++    if (quality.service !== null) closeQualitySegment(null);
+     feed.close();
+     forget(keepList);
+   }
+@@ -2292,6 +2360,18 @@ export function playbackCore(options: PlaybackCoreOptions) {
+     target: Tuned,
+     keepList = false,
+   ): Promise<void> {
++    // 別の局へ移るなら、前の局の画質の区切りを送る (フォーク独自拡張6)
++    if (quality.service === null) {
++      quality.dropped = 0;
++      quality.stalls = 0;
++      quality.service = target.serviceId;
++      quality.began = Date.now();
++      quality.total0 = video.getVideoPlaybackQuality?.().totalVideoFrames ?? 0;
++    } else if (target.serviceId !== quality.service) {
++      closeQualitySegment(target.serviceId);
++      quality.total0 =
++        video.getVideoPlaybackQuality?.().totalVideoFrames ?? quality.total0;
++    }
+     chase = null;
+ 
+     // 別の局へ移るなら、カードの番号は選局したエージェントから知らされ直す (`card`)
+@@ -2327,6 +2407,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
+     keepList = false,
+     broadcast?: BroadcastCodec,
+   ): Promise<void> {
++    // ライブから追っかけへ移るなら、ライブの区切りを送る (フォーク独自拡張6)
++    if (quality.service !== null) closeQualitySegment(null);
+     tuned = null;
+     // 追っかけは局を選ばない。待っていた選局の答え (`closing`) はもう来ないので、データ放送は閉じない
+     closing = null;
+@@ -2499,6 +2581,16 @@ export function playbackCore(options: PlaybackCoreOptions) {
+     dropSpare();
+     startup = { at: performance.now() };
+     element = video;
++    // 画質の区切りへ寄せる (フォーク独自拡張6。`stalls` はこのあと 0 に戻る)
++    qualityStalls();
++    // 離れたあとの繋ぎ直しなどで区切りが始まっていなければ、観ている局で始める
++    if (quality.service === null && tuned !== null) {
++      quality.dropped = 0;
++      quality.stalls = 0;
++      quality.service = tuned.serviceId;
++      quality.began = Date.now();
++      quality.total0 = qualityTotal() ?? 0;
++    }
+     left = false;
+     // リクエストし直すのはこれ。観終えるのを待っていたなら、もう待たない (`resumeChase`)
+     stopResuming();
+@@ -2523,6 +2615,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+     }
+     // 数え直す。再エンコードでも MediaSource から作り直しになるので、前の数は続きではない
+     stalls = 0;
++    quality.stallsMark = 0;
+     // 段を決めるのに測った値も捨てる (`forgetMeasures`)。`tuned` が来るまでは決めない
+     awaiting = true;
+     forgetMeasures(Date.now());
+diff --git a/src/lib/quality-report.ts b/src/lib/quality-report.ts
+new file mode 100644
+index 00000000..fc6d3152
+--- /dev/null
++++ b/src/lib/quality-report.ts
+@@ -0,0 +1,86 @@
++import { resolve } from "$app/paths";
++
++import { browserAndOs } from "./issue-report";
++import { onPlaybackRecorded } from "./playback-log";
++
++/**
++ * **画質が下がった・保てなかったことをサーバへ送る** (フォーク独自拡張6)。
++ *
++ * 端末に覚える再生の記録 (`playback-log.ts`) は、その端末でしか読めない。視聴マシンと
++ * サーバが別の機械の構成では、サーバ側の様子 (エンコーダ・信号) と並べて見るために
++ * サーバにも残す。送るのは、段を下げた・保てなかった判断 (上げた `restored` は送らない) と、
++ * 選局ごとの区切り (`sendQualitySummary`。ライブの画面が数えたコマ落ち・詰まり)。
++ * **視聴マシン側の指標だけを送る** (受け取りの速さ・バッファ・コマ落ち・デコードの遅れ)。
++ * エンコーダや信号はサーバが受け取るときに足す (`server/quality.ts`)。
++ * 送れなくても再生には何も影響しない (成否は見ない)
++ */
++
++/** 視聴マシンの名前 (ブラウザと OS。報告の「端末」の表し方に合わせる) */
++function deviceLabel(): string {
++  if (typeof navigator === "undefined") return "";
++  const { browser, os } = browserAndOs(navigator.userAgent);
++  return [browser, os].filter((part) => part !== null).join("・");
++}
++
++function post(body: Record<string, unknown>): void {
++  try {
++    void fetch(resolve("api/playback/quality"), {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify(body),
++      keepalive: true,
++    }).catch(() => undefined);
++  } catch {
++    // 送れなければ諦める (再生は止めない)
++  }
++}
++
++/**
++ * 段の判断の送信を差す。`context` は送る時点の局 (ライブだけ。録画は null)。
++ * プレイヤーが作られるときに 1 回呼ぶ
++ */
++export function installQualityReporter(
++  context: () => { serviceId: number | null },
++): void {
++  onPlaybackRecorded((event) => {
++    if (event.reason === "restored") return;
++    post({
++      kind: "step",
++      at: event.at,
++      device: deviceLabel(),
++      screen: event.screen,
++      serviceId: context().serviceId,
++      reason: event.reason,
++      from: event.from,
++      to: event.to,
++      note: event.note,
++      codec: event.codec,
++      throughput: event.throughput,
++      need: event.need,
++      capacity: event.capacity,
++      speed: event.speed,
++      ahead: event.ahead,
++      manual: event.manual,
++    });
++  });
++}
++
++/** 選局ごとの区切り (ライブの画面が数える。捨てたコマ・出したコマ・詰まった回数) */
++export interface QualitySummary {
++  at: number;
++  screen: "live" | "chase" | "watch";
++  serviceId: number | null;
++  /** 捨てたコマ (`getVideoPlaybackQuality`)。数えられなければ null */
++  dropped: number | null;
++  /** 出したコマ。数えられなければ null */
++  totalFrames: number | null;
++  /** 詰まった (バッファが空になった) 回数 */
++  stalls: number | null;
++  /** 観ていた長さ (ms) */
++  durationMs: number;
++}
++
++/** 区切りを 1 件送る */
++export function sendQualitySummary(summary: QualitySummary): void {
++  post({ kind: "summary", device: deviceLabel(), ...summary });
++}
+diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
+index 544d2a99..40fffa02 100644
+--- a/src/lib/server/live.ts
++++ b/src/lib/server/live.ts
+@@ -2272,6 +2272,10 @@ class Session {
+   private light: Light = { half: false, gpu: false };
+   /** いまの ffmpeg がソフトウェアでエンコードしているか (`lighten` で GPU に移せるかを見る) */
+   private software = false;
++  /** いまの ffmpeg の GPU の経路 (`hw.way.kind`)。ソフトウェア・写すだけ・まだ起こしていなければ null。画質の記録に出す */
++  private encoderWay: string | null = null;
++  /** 作った時刻 (unix ms)。画質の記録で、届いた報告とセッションを突き合わせるのに使う */
++  private readonly beganWall = Date.now();
+   /** エンコードの遅れを数える (`lighten`) */
+   private readonly lag = new EncodeLag();
+ 
+@@ -2310,6 +2314,41 @@ class Session {
+     );
+   }
+ 
++  /**
++   * **画質の記録に出す、このセッションの様子** (フォーク独自拡張6。`quality.ts` が読む)。
++   * 実際に使っているエンコーダ (GPU の経路・ソフトウェアのエンコーダ名・写すだけ・放送のまま) と
++   * エンコードの速さ、選局しているチューナー。追っかけ (`source`) はチューナーを使わないので null
++   */
++  encodeFacts(): LiveEncodeFacts | null {
++    if (this.source !== undefined) return null;
++    let encoder: string | null = null;
++    let hardware: boolean | null = null;
++    if (this.raw) encoder = "raw";
++    else if (this.passthrough) encoder = "passthrough";
++    else if (this.codec === "audio") encoder = "aac";
++    else if (this.copied) encoder = "copy";
++    else if (this.encoderWay !== null) {
++      encoder = this.encoderWay;
++      hardware = true;
++    } else if (this.software) {
++      encoder = SOFTWARE_ENCODERS[this.codec] ?? null;
++      hardware = false;
++    }
++    return {
++      serviceId: this.serviceId,
++      codec: this.codec,
++      rung: this.rung,
++      encoder,
++      hardware,
++      speed: this.speed,
++      agent: this.tuner?.agent ?? null,
++      tunerIndex: this.tuner?.index ?? null,
++      watching: !this.empty,
++      startedAt: this.beganWall,
++      endedAt: null,
++    };
++  }
++
+   /**
+    * いまの ffmpeg が映像をエンコードせずに写しているか (TS で送る 4K の局の `hevc`。`copiesVideo`)。
+    * 映像のコーデックは PMT を読んでから決まるので、ffmpeg を起こすたびに決め直す (`runEncode`)
+@@ -2848,6 +2887,7 @@ class Session {
+         this.noMedia = null;
+         this.copied = copiesVideo(this.transport, video, this.codec);
+         this.software = hw === null && !this.copied;
++        this.encoderWay = hw === null ? null : hw.way.kind;
+         // 遅れと速さは ffmpeg ごとに数え直す (前の ffmpeg の遅れと、起こし直した直後の速さを合わせない)
+         this.lag.reset();
+         this.meter = new SpeedMeter();
+@@ -4001,6 +4041,7 @@ class Session {
+       if (viewer.side === true) this.tellOne(viewer, { type: "ended" });
+     // 選び直しで同じ目印の新しいものが載っていたら、そちらは消さない
+     if (sessions.get(this.id) === this) sessions.delete(this.id);
++    keepEndedFacts(this);
+     for (const fn of this.stopping.splice(0)) fn();
+     this.settle();
+     this.formatKnown();
+@@ -4342,6 +4383,87 @@ export const key = (
+   `${type}:${channel}:${serviceId}:${form === "raw" ? "*" : audio.id}:${form}:${track}${pin === null ? "" : `@${pin}`}${rung === 0 ? "" : `~${rung}`}${keepsTs ? "!ts" : ""}`;
+ const sessions = new Map<string, Session>();
+ 
++/** ソフトウェアでエンコードするときの映像エンコーダ (`softwareArgs`)。画質の記録に出す名前 */
++const SOFTWARE_ENCODERS: Record<string, string> = {
++  av1: "libsvtav1",
++  hevc: "libx265",
++  h264: "libx264",
++};
++
++/**
++ * **ライブのエンコードの様子** (フォーク独自拡張6。`Session.encodeFacts`)。
++ * サーバ側の要因 (エンコーダ・ハードウェアか・エンコードの速さ) を、視聴マシンからの
++ * 報告 (`quality.ts`) に足すために読む。信号 (C/N) はチューナーから別に読む
++ */
++export interface LiveEncodeFacts {
++  serviceId: number;
++  codec: string;
++  /** 段 (0〜3) */
++  rung: number;
++  /** エンコーダ (`videotoolbox`・`libx265`・`copy`・`raw`・`passthrough`・`aac`)。決まっていなければ null */
++  encoder: string | null;
++  /** ハードウェアなら true、ソフトウェアなら false。エンコードしていなければ null */
++  hardware: boolean | null;
++  /** エンコードの速さ (`Session.speed`) */
++  speed: number | null;
++  /** 選局しているチューナー (エージェントの ID とその中の番号) */
++  agent: number | null;
++  tunerIndex: number | null;
++  /** 観ている人がいるか */
++  watching: boolean;
++  startedAt: number;
++  endedAt: number | null;
++}
++
++/** 終えたライブの様子を残す数。画質の記録は画面を閉じたあとに届くので、そのぶんを突き合わせる */
++const ENDED_FACTS_KEEP = 32;
++const endedFacts: LiveEncodeFacts[] = [];
++
++/** 終えたときに残す (`Session.stop` が呼ぶ) */
++function keepEndedFacts(session: Session): void {
++  const facts = session.encodeFacts();
++  if (facts === null) return;
++  endedFacts.push({ ...facts, endedAt: Date.now() });
++  if (endedFacts.length > ENDED_FACTS_KEEP)
++    endedFacts.splice(0, endedFacts.length - ENDED_FACTS_KEEP);
++}
++
++/**
++ * **その局をいま (または `at` のころ) 流していたライブのエンコードの様子。**
++ * 観ている人がいるものを先に、報告の段 (`rung`) が合うものを先に選ぶ。無ければ null
++ */
++export function liveEncodeFacts(
++  serviceId: number,
++  rung: number | null,
++  at: number,
++): LiveEncodeFacts | null {
++  const alive: LiveEncodeFacts[] = [];
++  for (const session of sessions.values()) {
++    if (session.serviceId !== serviceId || !session.alive) continue;
++    const facts = session.encodeFacts();
++    if (facts !== null) alive.push(facts);
++  }
++  alive.sort(
++    (a, b) =>
++      Number(b.watching) - Number(a.watching) ||
++      Number(b.rung === rung) - Number(a.rung === rung),
++  );
++  if (alive.length > 0) return alive[0]!;
++  const ended = endedFacts.filter(
++    (facts) =>
++      facts.serviceId === serviceId &&
++      facts.endedAt !== null &&
++      facts.endedAt >= at - 600_000 &&
++      facts.startedAt <= at + 60_000,
++  );
++  ended.sort(
++    (a, b) =>
++      Number(b.rung === rung) - Number(a.rung === rung) ||
++      (b.endedAt ?? 0) - (a.endedAt ?? 0),
++  );
++  return ended[0] ?? null;
++}
++
+ /**
+  * ライブのセッションが 1 つでもあるか (観る人を待って先に開いておくものも数える。追っかけは数えない)。
+  * Windows と Mac をスリープさせないかを決める (`power.ts`)
+diff --git a/src/lib/server/quality.test.ts b/src/lib/server/quality.test.ts
+new file mode 100644
+index 00000000..c79c3458
+--- /dev/null
++++ b/src/lib/server/quality.test.ts
+@@ -0,0 +1,141 @@
++import { afterAll, beforeEach, describe, expect, test } from "bun:test";
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++import { config } from "./config";
++
++const dir = mkdtempSync(join(tmpdir(), "denpa-quality-"));
++const original = config.dbPath;
++config.dbPath = join(dir, "denpa.db");
++
++const { orm } = await import("./db");
++const { qualityEvents } = await import("./schema");
++const {
++  pruneQualityEvents,
++  QUALITY_DAYS,
++  recentQualityEvents,
++  recordQualityReport,
++} = await import("./quality");
++
++const DAY = 86_400_000;
++const NOW = Date.UTC(2026, 11, 12, 0);
++
++const step = (over: Record<string, unknown> = {}) => ({
++  kind: "step",
++  at: NOW - 5000,
++  device: "Safari・iOS",
++  screen: "live",
++  serviceId: 12,
++  reason: "slow",
++  from: 0,
++  to: 1,
++  note: "回線が細いため、720p に下げました",
++  codec: "h264",
++  throughput: 3_200_000,
++  need: 10_500_000,
++  capacity: null,
++  speed: 1,
++  ahead: 0.4,
++  manual: false,
++  ...over,
++});
++
++function rows() {
++  return orm().select().from(qualityEvents).orderBy(qualityEvents.at).all();
++}
++
++afterAll(() => {
++  config.dbPath = original;
++  rmSync(dir, { recursive: true, force: true });
++});
++
++beforeEach(() => {
++  orm().delete(qualityEvents).run();
++});
++
++describe("画質の報告を残す", () => {
++  test("段の判断を、視聴マシン側の指標と一緒に残す", async () => {
++    expect(await recordQualityReport(step(), NOW)).toBe(true);
++    const [row] = rows();
++    expect(row?.kind).toBe("step");
++    expect(row?.device).toBe("Safari・iOS");
++    expect(row?.screen).toBe("live");
++    expect(row?.service_id).toBe(12);
++    expect(row?.reason).toBe("slow");
++    expect(row?.from_step).toBe("0");
++    expect(row?.to_step).toBe("1");
++    expect(row?.throughput).toBe(3_200_000);
++    expect(row?.need).toBe(10_500_000);
++    expect(row?.manual).toBe(0);
++    // ライブのセッションが無いので、サーバ側の様子は空のまま
++    expect(row?.encoder).toBeNull();
++    expect(row?.hardware).toBeNull();
++    expect(row?.signal_cn).toBeNull();
++  });
++
++  test("選局の区切り (コマ落ち・詰まり) を残す", async () => {
++    expect(
++      await recordQualityReport(
++        {
++          kind: "summary",
++          at: NOW - 1000,
++          device: "Chrome・Windows",
++          screen: "live",
++          serviceId: 12,
++          dropped: 34,
++          totalFrames: 43_200,
++          stalls: 2,
++          durationMs: 720_000,
++        },
++        NOW,
++      ),
++    ).toBe(true);
++    const [view] = recentQualityEvents();
++    expect(view?.kind).toBe("summary");
++    expect(view?.dropped).toBe(34);
++    expect(view?.totalFrames).toBe(43_200);
++    expect(view?.stalls).toBe(2);
++    expect(view?.durationMs).toBe(720_000);
++  });
++
++  test("形式が違うものは残さない", async () => {
++    expect(await recordQualityReport(null, NOW)).toBe(false);
++    expect(await recordQualityReport({ kind: "step" }, NOW)).toBe(false);
++    // 上げた判断 (restored) は報告の対象ではない
++    expect(await recordQualityReport(step({ reason: "restored" }), NOW)).toBe(
++      false,
++    );
++    expect(await recordQualityReport(step({ to: 9 }), NOW)).toBe(false);
++    expect(await recordQualityReport(step({ at: "now" }), NOW)).toBe(false);
++    expect(rows()).toHaveLength(0);
++  });
++
++  test("端末の時計が 1 日より離れていれば、受け取った時刻にする", async () => {
++    expect(await recordQualityReport(step({ at: NOW - 2 * DAY }), NOW)).toBe(
++      true,
++    );
++    expect(rows()[0]?.at).toBe(NOW);
++  });
++
++  test("古い行は消し、上限を越えたら新しい順に残す", () => {
++    // 24 時間より離れた時刻は受け取り時刻に直されるので、古い行は直接入れて確かめる
++    const put = (at: number) =>
++      orm()
++        .insert(qualityEvents)
++        .values({ at, kind: "step", device: "" })
++        .run();
++    put(NOW - (QUALITY_DAYS + 1) * DAY);
++    put(NOW - 4000);
++    put(NOW - 3000);
++    put(NOW - 2000);
++    pruneQualityEvents(NOW);
++    expect(rows().map((row) => row.at)).toEqual([
++      NOW - 4000,
++      NOW - 3000,
++      NOW - 2000,
++    ]);
++    pruneQualityEvents(NOW, 2);
++    expect(rows().map((row) => row.at)).toEqual([NOW - 3000, NOW - 2000]);
++  });
++});
+diff --git a/src/lib/server/quality.ts b/src/lib/server/quality.ts
+new file mode 100644
+index 00000000..04cb4e7a
+--- /dev/null
++++ b/src/lib/server/quality.ts
+@@ -0,0 +1,336 @@
++import { desc, lt, notInArray } from "drizzle-orm";
++
++import { orm } from "./db";
++import { qualityEvents } from "./schema";
++
++/**
++ * **ライブ視聴で画質が下がった・保てなかった記録** (フォーク独自拡張6。`quality_events`)。
++ *
++ * 視聴マシン (再生する端末) が送ってきた報告を残す。報告は 2 種類:
++ * - `step`: 段を下げた・保てなかった判断 (`adapt.ts` の `RungAdapter` が端末に覚えるものと同じ中身)
++ * - `summary`: 選局ごとの区切り (捨てたコマ・出したコマ・詰まった回数・観ていた長さ)
++ *
++ * ライブの報告には、受け取ったときにサーバ側の様子 (その局のセッションが実際に使っている
++ * エンコーダ・ハードウェアかソフトウェアか・エンコードの速さ・チューナーの C/N) を足す。
++ * **視聴マシン側の指標 (受け取りの速さ・バッファ・コマ落ち・デコードの遅れ) と、サーバ側の
++ * 指標 (エンコード・信号) と、その間の回線 (測った回線の速さ) を分けて残す** ので、
++ * 設定の「その他」→「画質の低下」で、どこが要因か切り分けられる
++ */
++
++/** 残す行の上限。新しい順にこれを越えたぶんを消す */
++export const QUALITY_KEEP = 1000;
++
++/** 残す日数。これより古い行を消す */
++export const QUALITY_DAYS = 90;
++
++/** 段の判断の理由 (`adapt.ts` の `AdaptReason` から、上げた `restored` を除く) */
++const REASONS = new Set(["slow", "decode", "encode", "pinned", "source"]);
++const STEPS = new Set(["0", "1", "2", "3", "audio"]);
++const SCREENS = new Set(["live", "chase", "watch"]);
++
++/** 確かめたあとの報告 */
++interface QualityReport {
++  at: number;
++  kind: "step" | "summary";
++  device: string;
++  screen: string | null;
++  serviceId: number | null;
++  reason: string | null;
++  fromStep: string | null;
++  toStep: string | null;
++  note: string | null;
++  codec: string | null;
++  throughput: number | null;
++  need: number | null;
++  capacity: number | null;
++  speed: number | null;
++  ahead: number | null;
++  manual: boolean | null;
++  dropped: number | null;
++  totalFrames: number | null;
++  stalls: number | null;
++  durationMs: number | null;
++}
++
++const numberOrNull = (value: unknown): number | null =>
++  typeof value === "number" && Number.isFinite(value) ? value : null;
++
++const intOrNull = (value: unknown): number | null => {
++  const n = numberOrNull(value);
++  return n === null || n < 0 ? null : Math.round(n);
++};
++
++const stepOrNull = (value: unknown): string | null => {
++  if (typeof value === "number" && Number.isInteger(value))
++    return STEPS.has(String(value)) ? String(value) : null;
++  return typeof value === "string" && STEPS.has(value) ? value : null;
++};
++
++const shortText = (value: unknown, most: number): string | null =>
++  typeof value === "string" ? value.slice(0, most) : null;
++
++/** 形式を確かめて読む。違えば理由を返す */
++function parse(data: unknown): QualityReport | string {
++  if (typeof data !== "object" || data === null) return "中身がありません";
++  const e = data as Record<string, unknown>;
++  const kind = e["kind"];
++  if (kind !== "step" && kind !== "summary") return "kind が違います";
++  const at = numberOrNull(e["at"]);
++  if (at === null) return "at が数ではありません";
++  const base: QualityReport = {
++    at,
++    kind,
++    device: shortText(e["device"], 200) ?? "",
++    screen:
++      typeof e["screen"] === "string" && SCREENS.has(e["screen"])
++        ? e["screen"]
++        : null,
++    serviceId: intOrNull(e["serviceId"]),
++    reason: null,
++    fromStep: null,
++    toStep: null,
++    note: null,
++    codec: null,
++    throughput: null,
++    need: null,
++    capacity: null,
++    speed: null,
++    ahead: null,
++    manual: null,
++    dropped: null,
++    totalFrames: null,
++    stalls: null,
++    durationMs: null,
++  };
++  if (kind === "step") {
++    if (typeof e["reason"] !== "string" || !REASONS.has(e["reason"]))
++      return "reason が違います";
++    base.reason = e["reason"];
++    base.fromStep = stepOrNull(e["from"]);
++    base.toStep = stepOrNull(e["to"]);
++    if (base.fromStep === null || base.toStep === null) return "段が違います";
++    base.note = shortText(e["note"], 500);
++    base.codec = shortText(e["codec"], 32);
++    base.throughput = intOrNull(e["throughput"]);
++    base.need = intOrNull(e["need"]);
++    base.capacity = intOrNull(e["capacity"]);
++    base.speed = numberOrNull(e["speed"]);
++    base.ahead = numberOrNull(e["ahead"]);
++    base.manual = typeof e["manual"] === "boolean" ? e["manual"] : null;
++    return base;
++  }
++  base.dropped = intOrNull(e["dropped"]);
++  base.totalFrames = intOrNull(e["totalFrames"]);
++  base.stalls = intOrNull(e["stalls"]);
++  base.durationMs = intOrNull(e["durationMs"]);
++  return base;
++}
++
++/** サーバ側の様子 (受け取ったときに写す) */
++interface ServerFacts {
++  encoder: string | null;
++  hardware: number | null;
++  encodeSpeed: number | null;
++  signalCn: number | null;
++  signalUnit: string | null;
++  signalLocked: number | null;
++  strengthDbm: number | null;
++}
++
++/** ライブの報告に、サーバ側の様子 (エンコーダ・速さ・信号) を足す。取れなければ空のまま */
++async function enrich(report: QualityReport): Promise<ServerFacts> {
++  const empty: ServerFacts = {
++    encoder: null,
++    hardware: null,
++    encodeSpeed: null,
++    signalCn: null,
++    signalUnit: null,
++    signalLocked: null,
++    strengthDbm: null,
++  };
++  if (report.screen !== "live" || report.serviceId === null) return empty;
++  try {
++    // ライブの様子とチューナーは、要るときだけ読む (このモジュールの単体テストに
++    // ライブの大きなモジュールを引き込まないため)
++    const { liveEncodeFacts } = await import("./live");
++    const { getTuners } = await import("./tuner");
++    const rung =
++      report.toStep !== null && report.toStep !== "audio"
++        ? Number(report.toStep)
++        : null;
++    const facts = liveEncodeFacts(report.serviceId, rung, report.at);
++    if (facts === null) return empty;
++    const out: ServerFacts = {
++      ...empty,
++      encoder: facts.encoder,
++      hardware: facts.hardware === null ? null : facts.hardware ? 1 : 0,
++      encodeSpeed: facts.speed,
++    };
++    if (facts.agent !== null && facts.tunerIndex !== null) {
++      const tuner = (await getTuners()).find(
++        (t) => t.agent === facts.agent && t.index === facts.tunerIndex,
++      );
++      if (tuner?.signal) {
++        out.signalCn = tuner.signal.cn;
++        out.signalUnit = tuner.signal.unit;
++        out.signalLocked = tuner.signal.locked ? 1 : 0;
++        out.strengthDbm = tuner.signal.strengthDbm ?? null;
++      }
++    }
++    return out;
++  } catch {
++    return empty;
++  }
++}
++
++/**
++ * 1 件残す。残せたら true。形式が違う・書けないときは記録に出して false (再生は止めない)。
++ * 端末の時計は信じすぎない。1 日より離れていれば受け取った時刻にする (`clips` と同じ)
++ */
++export async function recordQualityReport(
++  data: unknown,
++  now = Date.now(),
++): Promise<boolean> {
++  const report = parse(data);
++  if (typeof report === "string") {
++    console.warn(`[quality] 画質の報告の形式が違います (${report})`);
++    return false;
++  }
++  if (Math.abs(report.at - now) > 24 * 60 * 60_000) report.at = now;
++  const server = await enrich(report);
++  try {
++    orm()
++      .insert(qualityEvents)
++      .values({
++        at: report.at,
++        kind: report.kind,
++        device: report.device,
++        screen: report.screen,
++        service_id: report.serviceId,
++        reason: report.reason,
++        from_step: report.fromStep,
++        to_step: report.toStep,
++        note: report.note,
++        codec: report.codec,
++        throughput: report.throughput,
++        need: report.need,
++        capacity: report.capacity,
++        speed: report.speed,
++        ahead: report.ahead,
++        manual: report.manual === null ? null : report.manual ? 1 : 0,
++        dropped: report.dropped,
++        total_frames: report.totalFrames,
++        stalls: report.stalls,
++        duration_ms: report.durationMs,
++        encoder: server.encoder,
++        hardware: server.hardware,
++        encode_speed: server.encodeSpeed,
++        signal_cn: server.signalCn,
++        signal_unit: server.signalUnit,
++        signal_locked: server.signalLocked,
++        strength_dbm: server.strengthDbm,
++      })
++      .run();
++    pruneQualityEvents(now);
++    return true;
++  } catch (error) {
++    console.warn(
++      `[quality] 画質の報告を DB に残せませんでした: ${String(error)}`,
++    );
++    return false;
++  }
++}
++
++/** 古い行と、上限を越えた行を消す */
++export function pruneQualityEvents(now: number, keep = QUALITY_KEEP): void {
++  const db = orm();
++  db.delete(qualityEvents)
++    .where(lt(qualityEvents.at, now - QUALITY_DAYS * 86_400_000))
++    .run();
++  const ids = db
++    .select({ id: qualityEvents.id })
++    .from(qualityEvents)
++    .orderBy(desc(qualityEvents.at), desc(qualityEvents.id))
++    .limit(keep)
++    .all()
++    .map((row) => row.id);
++  if (ids.length < keep) return;
++  db.delete(qualityEvents).where(notInArray(qualityEvents.id, ids)).run();
++}
++
++/** 設定の「画質の低下」に出す 1 件 */
++export interface QualityEventView {
++  id: number;
++  at: number;
++  kind: string;
++  device: string;
++  screen: string | null;
++  serviceId: number | null;
++  reason: string | null;
++  fromStep: string | null;
++  toStep: string | null;
++  note: string | null;
++  codec: string | null;
++  throughput: number | null;
++  need: number | null;
++  capacity: number | null;
++  speed: number | null;
++  ahead: number | null;
++  manual: boolean | null;
++  dropped: number | null;
++  totalFrames: number | null;
++  stalls: number | null;
++  durationMs: number | null;
++  encoder: string | null;
++  hardware: boolean | null;
++  encodeSpeed: number | null;
++  signalCn: number | null;
++  signalUnit: string | null;
++  signalLocked: boolean | null;
++  strengthDbm: number | null;
++}
++
++/** 新しいほうから `limit` 件 (画面の並びそのまま) */
++export function recentQualityEvents(limit = 50): QualityEventView[] {
++  try {
++    return orm()
++      .select()
++      .from(qualityEvents)
++      .orderBy(desc(qualityEvents.at), desc(qualityEvents.id))
++      .limit(limit)
++      .all()
++      .map((row) => ({
++        id: row.id,
++        at: row.at,
++        kind: row.kind,
++        device: row.device,
++        screen: row.screen,
++        serviceId: row.service_id,
++        reason: row.reason,
++        fromStep: row.from_step,
++        toStep: row.to_step,
++        note: row.note,
++        codec: row.codec,
++        throughput: row.throughput,
++        need: row.need,
++        capacity: row.capacity,
++        speed: row.speed,
++        ahead: row.ahead,
++        manual: row.manual === null ? null : row.manual === 1,
++        dropped: row.dropped,
++        totalFrames: row.total_frames,
++        stalls: row.stalls,
++        durationMs: row.duration_ms,
++        encoder: row.encoder,
++        hardware: row.hardware === null ? null : row.hardware === 1,
++        encodeSpeed: row.encode_speed,
++        signalCn: row.signal_cn,
++        signalUnit: row.signal_unit,
++        signalLocked:
++          row.signal_locked === null ? null : row.signal_locked === 1,
++        strengthDbm: row.strength_dbm,
++      }));
++  } catch {
++    return [];
++  }
++}
+diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
+index 3926838c..89b979f8 100644
+--- a/src/lib/server/schema.ts
++++ b/src/lib/server/schema.ts
+@@ -1544,6 +1544,73 @@ export const agentFaults = sqliteTable(
+   ],
+ );
+ 
++/**
++ * **ライブ視聴で画質が下がった・保てなかった記録** (フォーク独自拡張6。`quality.ts`)。
++ *
++ * 視聴マシン (再生する端末) が、段を下げた判断 (`adapt.ts` の `RungAdapter`) と、選局ごとの
++ * コマ落ち・詰まりの数えを送ってきて残す。サーバ側の様子 (実際に使ったエンコーダ・
++ * ハードウェアかソフトウェアか・エンコードの速さ・チューナーの C/N) は、受け取ったときに
++ * サーバがその局のセッションから写して足す (`live.ts` の `liveEncodeFacts`)。
++ * 端末の中にだけ残る再生の記録 (`playback-log.ts`) と違い、サーバに残るので別の端末から
++ * 設定の「その他」→「画質の低下」で見られる。新しい順で `QUALITY_KEEP` 行・
++ * `QUALITY_DAYS` 日ぶんまで残し、古いものから消す
++ */
++export const qualityEvents = sqliteTable(
++  "quality_events",
++  {
++    id: integer("id").primaryKey({ autoIncrement: true }),
++    /** 視聴マシンで判断・区切りが起きた時刻 (unix ms) */
++    at: integer("at").notNull(),
++    /** `step` (段の判断) か `summary` (選局ごとの区切り) か */
++    kind: text("kind").notNull(),
++    /** 視聴マシンのブラウザと OS (`issue-report.ts` の `browserAndOs`) */
++    device: text("device").notNull().default(""),
++    /** どの画面で観ていたか (`live`・`chase`・`watch`)。分からなければ null */
++    screen: text("screen"),
++    /** 観ていた局 (`services.id`)。ライブだけ */
++    service_id: integer("service_id"),
++    /** 段を下げた・保てなかった理由 (`slow`・`decode`・`encode`・`pinned`・`source`) */
++    reason: text("reason"),
++    /** 動かす前の段と動かした先の段 (`0`〜`3`・`audio`。文字列で持つ) */
++    from_step: text("from_step"),
++    to_step: text("to_step"),
++    /** 画面に出した断り書き */
++    note: text("note"),
++    /** 受け取っていたコーデック */
++    codec: text("codec"),
++    /** 測った受け取りの速さ・段に要る速さ・測った回線の速さ (bit/s) */
++    throughput: integer("throughput"),
++    need: integer("need"),
++    capacity: integer("capacity"),
++    /** 視聴マシンが見たエンコードの速さ (`Pace.speed`) */
++    speed: real("speed"),
++    /** 先に溜まっていた長さ (秒) */
++    ahead: real("ahead"),
++    /** 形式を手で選んでいたか */
++    manual: integer("manual"),
++    /** 区切り (`summary`) の、捨てたコマ・出したコマ・詰まった回数・観ていた長さ (ms) */
++    dropped: integer("dropped"),
++    total_frames: integer("total_frames"),
++    stalls: integer("stalls"),
++    duration_ms: integer("duration_ms"),
++    /**
++     * サーバ側の様子 (受け取ったときに写す)。エンコーダ (`videotoolbox`・`libx265`・
++     * `copy`・放送のままは `raw` など) と、ハードウェアなら 1・ソフトウェアなら 0・
++     * エンコードしていなければ null
++     */
++    encoder: text("encoder"),
++    hardware: integer("hardware"),
++    /** サーバが測ったエンコードの速さ (`Session.speed`) */
++    encode_speed: real("encode_speed"),
++    /** チューナーの C/N と単位 (`dB`・`raw`)、同期していたか、電波の強度 (dBm) */
++    signal_cn: real("signal_cn"),
++    signal_unit: text("signal_unit"),
++    signal_locked: integer("signal_locked"),
++    strength_dbm: real("strength_dbm"),
++  },
++  (t) => [index("quality_events_at").on(t.at)],
++);
++
+ /**
+  * **つないだチューナーエージェント** (`agents.ts`。1 台 1 行)。
+  *
+diff --git a/src/lib/settings-sections.ts b/src/lib/settings-sections.ts
+index 4043575b..793236b8 100644
+--- a/src/lib/settings-sections.ts
++++ b/src/lib/settings-sections.ts
+@@ -54,6 +54,7 @@ export const SETTINGS_GROUPS = [
+       { slug: "login", label: "ログイン" },
+       { slug: "version", label: "バージョンと環境" },
+       { slug: "logs", label: "ログ" },
++      { slug: "quality", label: "画質の低下" },
+     ],
+   },
+ ] as const satisfies readonly {
+diff --git a/src/routes/api/playback/quality/+server.ts b/src/routes/api/playback/quality/+server.ts
+new file mode 100644
+index 00000000..0548d717
+--- /dev/null
++++ b/src/routes/api/playback/quality/+server.ts
+@@ -0,0 +1,26 @@
++import { recordQualityReport } from "#lib/server/quality.js";
++
++/**
++ * **画質が下がった・保てなかったことの報告を受ける** (フォーク独自拡張6。`quality.ts`)。
++ *
++ * 視聴マシン (再生する端末) が、段を下げた判断と選局ごとの区切り (コマ落ち・詰まり) を
++ * 送ってくる。サーバ側の様子 (エンコーダ・信号) は受ける側が足す。再生の邪魔をしないよう、
++ * 形式が違うものは 400 で返すだけで、再生側は成否を見ない
++ */
++
++/** 報告の本文の上限 (バイト)。これより大きいものは読まずに断る */
++const REPORT_MOST = 8192;
++
++export async function POST({ request }) {
++  const length = Number(request.headers.get("content-length"));
++  if (Number.isFinite(length) && length > REPORT_MOST)
++    return new Response("報告が大きすぎます", { status: 413 });
++  let data: unknown;
++  try {
++    data = await request.json();
++  } catch {
++    return new Response("JSON ではありません", { status: 400 });
++  }
++  const kept = await recordQualityReport(data);
++  return new Response(null, { status: kept ? 204 : 400 });
++}
+diff --git a/src/routes/settings/general/Diagnostics.svelte b/src/routes/settings/general/Diagnostics.svelte
+index 05343a32..de3e89d0 100644
+--- a/src/routes/settings/general/Diagnostics.svelte
++++ b/src/routes/settings/general/Diagnostics.svelte
+@@ -23,6 +23,7 @@
+   import { PHONE_FORM } from "#lib/phone-form.js";
+   import { loadPlayback, playbackSource } from "#lib/playback-log.js";
+   import { redact } from "#lib/redact.js";
++  import { type Rung, rungLabel } from "#lib/rungs.js";
+ 
+   import type { PageData } from "./$types";
+   import IssueDialog from "./IssueDialog.svelte";
+@@ -268,6 +269,98 @@
+       preparing = false;
+     }
+   }
++
++  // ---- 画質の低下 (フォーク独自拡張6) ----
++
++  type QualityRow = PageData["quality"][number];
++
++  const SCREEN_WORD: Record<string, string> = {
++    live: "ライブ",
++    chase: "追っかけ",
++    watch: "観る画面",
++  };
++
++  /** 要因の言葉。どこが足りなかったかを行の先頭に出す */
++  const REASON_WORD: Record<string, string> = {
++    slow: "回線",
++    decode: "視聴マシンのデコード",
++    encode: "サーバのエンコード",
++    pinned: "手動選択で下げず",
++    source: "受信・信号",
++  };
++
++  const mbps = (bps: number | null): string | null =>
++    bps === null ? null : `${(bps / 1_000_000).toFixed(1)} Mbit/s`;
++
++  const stepWord = (step: string | null): string =>
++    step === null
++      ? "—"
++      : step === "audio"
++        ? "音声だけ"
++        : (rungLabel(Number(step) as Rung) ?? "元の画質");
++
++  /** サーバ側の様子 (エンコーダ・エンコードの速さ・信号)。無ければ空 */
++  function serverText(row: QualityRow): string {
++    const parts = [
++      row.encoder === null
++        ? null
++        : `エンコーダ ${row.encoder}${
++            row.hardware === null
++              ? ""
++              : row.hardware
++                ? " (ハードウェア)"
++                : " (ソフトウェア)"
++          }`,
++      row.encodeSpeed === null
++        ? null
++        : `エンコードの速さ ${row.encodeSpeed.toFixed(2)}`,
++      row.signalCn === null
++        ? null
++        : `C/N ${row.signalCn.toFixed(1)} ${row.signalUnit === "raw" ? "(相対値)" : "dB"}`,
++      row.signalLocked === false ? "同期なし" : null,
++      row.strengthDbm === null
++        ? null
++        : `強度 ${row.strengthDbm.toFixed(0)} dBm`,
++    ].filter((part) => part !== null);
++    return parts.length === 0 ? "" : `サーバ側: ${parts.join("・")}`;
++  }
++
++  /** 1 行の文。視聴マシン側と回線の様子を先に、サーバ側の様子を後ろに添える */
++  function qualityText(row: QualityRow): string {
++    const server = serverText(row);
++    if (row.kind === "summary") {
++      const parts = [
++        row.screen === null ? null : SCREEN_WORD[row.screen],
++        row.durationMs === null
++          ? null
++          : row.durationMs >= 60_000
++            ? `観ていた ${Math.round(row.durationMs / 60_000)} 分`
++            : `観ていた ${Math.round(row.durationMs / 1000)} 秒`,
++        row.dropped === null
++          ? null
++          : `コマ落ち ${row.dropped}${row.totalFrames === null ? "" : ` / ${row.totalFrames} コマ`}`,
++        row.stalls === null ? null : `詰まり ${row.stalls} 回`,
++      ].filter((part) => part !== null && part !== "");
++      return [`区切り (${parts.join("・")})`, server]
++        .filter((part) => part !== "")
++        .join(" / ");
++    }
++    const parts = [
++      row.screen === null ? null : SCREEN_WORD[row.screen],
++      row.codec,
++      row.fromStep === row.toStep
++        ? stepWord(row.fromStep)
++        : `${stepWord(row.fromStep)} → ${stepWord(row.toStep)}`,
++      row.throughput === null ? null : `受け取り ${mbps(row.throughput)}`,
++      row.need === null ? null : `必要 ${mbps(row.need)}`,
++      row.capacity === null ? null : `測った回線 ${mbps(row.capacity)}`,
++      row.speed === null ? null : `エンコードの速さ ${row.speed.toFixed(2)}`,
++      row.ahead === null ? null : `バッファ ${row.ahead.toFixed(1)} 秒`,
++      row.manual ? "形式を手で選択" : null,
++    ].filter((part) => part !== null && part !== "");
++    const head = `${REASON_WORD[row.reason ?? ""] ?? "画質"}: ${row.note ?? ""} (${parts.join("・")})`;
++    return [head, server].filter((part) => part !== "").join(" / ");
++  }
+ </script>
+ 
+ <!-- 節の並びと名前は `#lib/settings-sections.ts`。`id` は左の一覧から飛ぶ先 -->
+@@ -583,6 +676,50 @@
+   </div>
+ </div>
+ 
++<div id="quality" data-part>
++  <div class="sections">
++    <section class="section" data-testid="diagnostics-quality">
++      <div class="section-head">
++        <h2>画質の低下</h2>
++      </div>
++      <Lead>
++        新しい順。視聴マシンが送ってきた、画質を下げた・保てなかった記録です
++        {#snippet more()}
++          <p>
++            要因は行の先頭に出ます。「回線」は受け取りの速さが足りない、「視聴マシンの
++            デコード」は端末の処理が追いつかない、「サーバのエンコード」はサーバの
++            変換が追いつかない、「受信・信号」はチューナーの受けが悪い、です。
++          </p>
++          <p>
++            「サーバ側」は、受け取ったときにサーバが写した様子 (実際に使った
++            エンコーダと C/N) です。エンコーダがソフトウェアに落ちていないかも
++            ここで分かります。「区切り」は選局ごとのまとめ (捨てたコマと
++            詰まった回数) です。記録は新しいほうから 1000 件・90
++            日まで残ります。
++          </p>
++        {/snippet}
++      </Lead>
++      {#if data.quality.length === 0}
++        <p class="small muted" data-testid="quality-empty">
++          まだ記録はありません
++        </p>
++      {:else}
++        <ol class="log-lines" data-testid="quality-lines">
++          {#each data.quality as row (row.id)}
++            <li class="log-line" data-testid="quality-line">
++              <time class="at" datetime={new Date(row.at).toISOString()}
++                >{stamp(row.at).slice(5)}</time
++              >
++              <span class="from">{row.device || "端末不明"}</span>
++              <span class="text">{qualityText(row)}</span>
++            </li>
++          {/each}
++        </ol>
++      {/if}
++    </section>
++  </div>
++</div>
++
+ <IssueDialog {report} onclose={() => (report = null)} />
+ 
+ <style>
+diff --git a/src/routes/settings/general/diagnostics.server.ts b/src/routes/settings/general/diagnostics.server.ts
+index 5085fd95..f2eed300 100644
+--- a/src/routes/settings/general/diagnostics.server.ts
++++ b/src/routes/settings/general/diagnostics.server.ts
+@@ -9,6 +9,7 @@ import {
+   serverLogLines,
+ } from "#lib/server/diagnostics.js";
+ import { wakeStatus } from "#lib/server/power.js";
++import { recentQualityEvents } from "#lib/server/quality.js";
+ import { type CardStatus, cardStatus } from "#lib/server/scramble.js";
+ import { type AgentTuner, getTuners, pinKey } from "#lib/server/tuner.js";
+ 
+@@ -68,6 +69,8 @@ export function load(url: URL, locals: { token?: number }) {
+     agentsError,
+     /** エージェントが知らせた機材の異常 (`agent_faults`)。新しい `FAULT_LINES` 件を古い順に。「Issue にする」のチューナーの記録に入れる */
+     faults: refused === null ? recentFaults(known) : [],
++    /** 画質が下がった・保てなかった記録 (フォーク独自拡張6。`quality_events`)。新しい順 */
++    quality: refused === null ? recentQualityEvents() : [],
+     // エージェント待ちのものは promise のまま返して後から流し込む (待つと画面が出ない)
+     agentLogs: Promise.all(all.map((agent) => agentLogs(agent, known))),
+     agentAbout: Promise.all(all.map((agent) => agentAbout(agent, known))),
