@@ -1,0 +1,99 @@
+diff --git a/packages/arib/src/mmtp.test.ts b/packages/arib/src/mmtp.test.ts
+index b79764c1..534398b7 100644
+--- a/packages/arib/src/mmtp.test.ts
++++ b/packages/arib/src/mmtp.test.ts
+@@ -23,6 +23,35 @@ function message(length: number, fill = 0): Uint8Array {
+   return m2SectionMessage(section);
+ }
+ 
++/** スクランブルの印の値のバイトを直接置いた MMTP のパケット (合成を通さず、実放送の並びを確かめる) */
++function rawPacket(value: number): Uint8Array {
++  return Uint8Array.from([
++    0x02, // extension_flag
++    0x00, // payload_type 0 (MPU)
++    0xf1,
++    0x00, // packet_id
++    0,
++    0,
++    0,
++    0, // delivery_timestamp
++    0,
++    0,
++    0,
++    0, // sequence_number
++    0x00,
++    0x00, // ヘッダー拡張の種類 0x0000 (種類がいくつも入るもの)
++    0x00,
++    0x05, // ヘッダー拡張の長さ
++    0x80,
++    0x01, // 中の種類 0x0001 (スクランブルの印。「これで終わり」のビット付き)
++    0x00,
++    0x01, // 中の長さ
++    value,
++    0,
++    0, // 中身 (読まない)
++  ]);
++}
++
+ /** パケットを順に組み立てに通して、そろったメッセージを集める */
+ function assemble(packets: Uint8Array[], assembler = new SignalingAssembler()) {
+   return packets.flatMap((bytes) => assembler.feed("cid:1", parseMmtp(bytes)!));
+@@ -52,6 +81,23 @@ describe("parseMmtp", () => {
+     expect([...mpu.data]).toEqual([1, 2, 3]);
+   });
+ 
++  test("スクランブルの印は値のバイトのビット 4・3 にある (実放送の値)", () => {
++    // 実放送の値のバイトは 0xE0 (掛かっていない)・0xF0 (even)・0xF8 (odd) の 3 つで、
++    // 復号した側 (b61dec) はビット 4・3 だけを落として 0xE0 に書き換える
++    expect(parseMmtp(rawPacket(0xe0))!.scrambling).toBe("none");
++    expect(parseMmtp(rawPacket(0xf0))!.scrambling).toBe("even");
++    expect(parseMmtp(rawPacket(0xf8))!.scrambling).toBe("odd");
++  });
++
++  test("合成したスクランブルの印は実放送の値のバイトになる", () => {
++    // 値のバイトは、ヘッダー 12 バイトと拡張の頭 8 バイトの後ろ (添字 20)
++    const value = (scrambling: "none" | "even" | "odd") =>
++      mmtpPacket({ packetId: 0, payloadType: 0, scrambling, payload: [] })[20];
++    expect(value("none")).toBe(0xe0);
++    expect(value("even")).toBe(0xf0);
++    expect(value("odd")).toBe(0xf8);
++  });
++
+   test("ヘッダー拡張が無ければ、スクランブルの印は null", () => {
+     const packet = parseMmtp(
+       mmtpPacket({ packetId: 0, payloadType: 2, payload: [0, 0] }),
+diff --git a/packages/arib/src/mmtp.ts b/packages/arib/src/mmtp.ts
+index 3a121c17..037f3be3 100644
+--- a/packages/arib/src/mmtp.ts
++++ b/packages/arib/src/mmtp.ts
+@@ -20,7 +20,7 @@ const EXTENSION_MULTI = 0x0000;
+ /** ヘッダー拡張の中の、スクランブルの印の種類 */
+ const EXTENSION_SCRAMBLE = 0x0001;
+ 
+-/** スクランブルの印 (上位 2 ビット)。01 は予約 */
++/** スクランブルの印 (値のバイトのビット 4・3)。01 は予約 */
+ export type Scrambling = "none" | "even" | "odd";
+ const SCRAMBLING: Record<number, Scrambling | undefined> = {
+   0: "none",
+@@ -79,7 +79,7 @@ function scramblingOf(body: Uint8Array): Scrambling | null {
+     const type = u16(body, at);
+     const length = u16(body, at + 2);
+     if ((type & 0x7fff) === EXTENSION_SCRAMBLE && length >= 1)
+-      return SCRAMBLING[body[at + 4]! >> 6] ?? null;
++      return SCRAMBLING[(body[at + 4]! >> 3) & 0x03] ?? null;
+     at += 4 + length;
+     if (type & 0x8000) break;
+   }
+diff --git a/packages/arib/src/synth-mmt.ts b/packages/arib/src/synth-mmt.ts
+index 8a6eb56e..13a2686d 100644
+--- a/packages/arib/src/synth-mmt.ts
++++ b/packages/arib/src/synth-mmt.ts
+@@ -132,7 +132,7 @@ export function mmtpPacket(packet: SynthMmtp): Uint8Array {
+           ...be(5),
+           ...be(0x8001),
+           ...be(1),
+-          (SCRAMBLING_BITS[packet.scrambling] << 6) | 0x3f,
++          (SCRAMBLING_BITS[packet.scrambling] << 3) | 0xe0,
+         ];
+   return Uint8Array.from([
+     // version 0、packet_counter_flag 0、FEC 0、extension_flag、RAP_flag
