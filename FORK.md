@@ -98,6 +98,19 @@
     null に揃え、以降は型のとおりに触れるようにする。種別などの値は来たまま
     通す (未知の種別は画面側がそのまま出す)。
 
+12. **放送 HEVC の再生可否プローブが Chrome で必ず落ちるのを直す** (`12-hevc-probe-video-type.patch`)
+    放送の HEVC を再生できるかは、MSE の受け取り可否に加えて
+    `mediaCapabilities.decodingInfo` に放送の値 (2160p・59.94 コマ・10 ビット・
+    HLG・BT.2020) を渡して決める。その `video` の `contentType` に、サーバが
+    名乗る型 (音声の AAC と組) をそのまま渡していたため、Chrome は映像の構成
+    として違うとみなし、デコードできる端末でも `supported` を返さなかった
+    (実機の Chrome 159 で実測: 組のままでは false、映像だけでは true で
+    `smooth`・`powerEfficient` も true)。このため BS4K/8K のライブでは
+    「放送のまま」(詰め替え) が自動でも手動でも選ばれず、毎回 H.264 変換に
+    落ちて、変換が実時間に届かずカクついていた。`decodingInfo` に渡す型は
+    映像の codec だけにし、MSE の `isTypeSupported` は今までどおり組のまま
+    確かめる。
+
 ### 自動追従
 
 - `fork/apply_patches.py` / `.github/workflows/follow-upstream.yml`: 本家の新版への
