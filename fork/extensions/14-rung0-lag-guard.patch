@@ -1,0 +1,129 @@
+diff --git a/src/lib/adapt.test.ts b/src/lib/adapt.test.ts
+index e6bc470e..97adbdc5 100644
+--- a/src/lib/adapt.test.ts
++++ b/src/lib/adapt.test.ts
+@@ -4,6 +4,7 @@ import {
+   type AdaptDecision,
+   adaptNote,
+   type AdaptSample,
++  AHEAD_ROOMY,
+   AUDIO_AFTER,
+   AUDIO_SHARE,
+   AUDIO_WINDOW,
+@@ -915,6 +916,67 @@ describe("放送に対する遅れの伸び", () => {
+     ).toEqual({ step: 3, reason: "slow" });
+   });
+ 
++  test("放送のまま (段 0) でバッファが健全なら、遅れの伸びだけでは下げない", () => {
++    const clear: Pace = { backlog: 0, dropped: 0, speed: null };
++    // 実測の形 (BS4K の詰め替え): 受け取り 22 Mbit/s・先のバッファ 8.5 秒でも、遅れの伸びだけで
++    // 「回線が細い」と段 1 (変換) へ落とした。バッファが直接測れて健全なら、遅れは代替の物差しなので数えない
++    const a = new RungAdapter();
++    expect(
++      first(a, 0, 30_000, {
++        route: "live",
++        current: 0,
++        ahead: 8.5,
++        pace: clear,
++        lag: 2,
++        throughput: 22_000_000,
++      }),
++    ).toBeNull();
++    // 健全の下限 (AHEAD_ROOMY ちょうど) でも数えない
++    const b = new RungAdapter();
++    expect(
++      first(b, 0, 30_000, {
++        route: "live",
++        current: 0,
++        ahead: AHEAD_ROOMY,
++        pace: clear,
++        lag: LAG_GROW,
++        throughput: 22_000_000,
++      }),
++    ).toBeNull();
++  });
++
++  test("放送のまま (段 0) でも、バッファが AHEAD_ROOMY を切れば遅れの伸びで下げる", () => {
++    const a = new RungAdapter();
++    const clear: Pace = { backlog: 0, dropped: 0, speed: null };
++    // バッファが減って健全でなくなれば、遅れの物差しが戻る (本物の不足まで守らない)
++    expect(
++      first(a, 0, 30_000, {
++        route: "live",
++        current: 0,
++        ahead: AHEAD_ROOMY - 0.5,
++        pace: clear,
++        lag: LAG_GROW,
++        throughput: 22_000_000,
++      })?.decision,
++    ).toEqual({ step: 1, reason: "slow" });
++  });
++
++  test("変換の段では、バッファが健全でも遅れの伸びで下げる", () => {
++    const a = new RungAdapter();
++    const clear: Pace = { backlog: 0, dropped: 0, speed: null };
++    // 数えないのは放送のまま (段 0) だけ。変換の段はこれまでどおり
++    expect(
++      first(a, 0, 30_000, {
++        route: "live",
++        current: 1,
++        ahead: 8.5,
++        pace: clear,
++        lag: LAG_GROW,
++        throughput: 2_000_000,
++      })?.decision,
++    ).toEqual({ step: 3, reason: "slow" });
++  });
++
+   test("観る画面では使わない (先を溜めて読むので、遅れという物差しが無い)", () => {
+     const a = new RungAdapter();
+     expect(
+diff --git a/src/lib/adapt.ts b/src/lib/adapt.ts
+index 76da687a..14ed2b06 100644
+--- a/src/lib/adapt.ts
++++ b/src/lib/adapt.ts
+@@ -82,6 +82,11 @@ import {
+  * - ライブで、放送に対する遅れ (`lag`) が `LAG_SPAN` で `LAG_STEADY` (0.2 秒) 未満しか伸びていない間は、詰まりとバッファの減りを
+  *   回線のせいにしない。届く速さは段の 95% 前後以上あり、詰まったのは届いてから映すまでの端末の処理 (メインスレッドが塞がった、など)。
+  *   遅れを測れていない間 (選局から 4 秒) はこれまでどおり数える
++ * - ライブの放送のまま (段 0) で、先のバッファが `AHEAD_ROOMY` (4 秒) 以上ある間は、放送に対する遅れの伸びだけで
++ *   下げない。遅れは、バッファが中継・カーネルに隠れて見えない場合の代替の物差しで、バッファが直接測れて
++ *   健全なら要らない。詰め替え (TLV→fMP4) は塊がバースト状に届くので、届く速さが足りていても遅れの測り値が
++ *   揺れる (BS4K で、受け取り 22 Mbit/s・バッファ 8.5 秒でも「回線が細い」と変換へ落とした)。本当に足りなく
++ *   なればバッファが減ってこの値を切り、詰まりとバッファの減りと遅れでこれまでどおり下げる
+  * - ライブで、チューナーから TS が届かない間があった (`Pace.gap` が `SOURCE_GAP` 以上。`rungs.ts`) ときは、詰まっても段を下げず、
+  *   エンコードの遅れにも数えない。足りないときは `source` を返す (画面は断り書きだけ)。チューナー側の途切れは段を下げても直らない
+  * - 形式を手で選んでいる間は段を動かさず、足りないときに `pinned` だけを返す
+@@ -247,6 +252,13 @@ export const LAG_GROW = 0.6;
+  * 音を使い切って止まったのを回線のせいにして「回線が細いため」と下げていた
+  */
+ export const LAG_STEADY = 0.2;
++/**
++ * ライブの放送のまま (段 0) で、先のバッファがこれ以上あれば、放送に対する遅れの伸びだけで下げない (秒)。
++ * `LOW` (2 秒) の倍とる。遅れの物差し (`LAG_GROW`) は、バッファが中継・カーネルに隠れて `ahead` が 0 に
++ * 見える場合の代替で、バッファが直接測れてこれだけ溜まっていれば、届き方の揺れで遅れが伸びて見えても
++ * 再生は飢えていない。本当に足りなくなればバッファが減ってこの値を切り、元どおり遅れでも下げる
++ */
++export const AHEAD_ROOMY = 4;
+ /**
+  * ライブで上げるのは、測った回線の速さが次の段の何倍のときか。測るのは短い間なので、揺れのぶん多めに見る。
+  * 観る画面の `UP_MARGIN` (2 倍) より小さいのは、こちらは再生中の段のぶんも足した回線全体の値で、余りではないため
+@@ -693,8 +705,16 @@ export class RungAdapter {
+     if (roomy === false) this.thinSince ??= now;
+     else this.thinSince = null;
+     const thin = this.thinSince !== null && now - this.thinSince >= THIN;
+-    // 放送に対する遅れが伸びている。バッファが外に隠れていても、届く速さが足りなければこれが伸びる
+-    const lagging = s.route === "live" && (s.lag ?? 0) >= LAG_GROW;
++    /*
++     * 放送に対する遅れが伸びている。バッファが外に隠れていても、届く速さが足りなければこれが伸びる。
++     * ただし放送のまま (段 0) で先のバッファが `AHEAD_ROOMY` 以上ある間は、遅れの伸びだけで足りないと
++     * 見ない (冒頭の「下げないとき」)。遅れはバッファが見えない場合の代替の物差しで、バッファが直接
++     * 測れて健全なら、詰め替えのバースト状の届き方で遅れの測り値が揺れる分だけが残る
++     */
++    const lagging =
++      s.route === "live" &&
++      (s.lag ?? 0) >= LAG_GROW &&
++      !(s.current === 0 && s.ahead >= AHEAD_ROOMY);
+     // 観る画面で先にバッファがあるのに詰まったとき、測った速さが段に足りている間、ライブで遅れが伸びていない間は回線のせいにしない (冒頭の「下げないとき」)
+     const stalled = s.waiting && (!watch || s.ahead < LOW);
+     const starving = (stalled || falling) && enough !== true;
