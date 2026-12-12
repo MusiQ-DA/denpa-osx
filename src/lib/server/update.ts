@@ -3,7 +3,7 @@
  *
  * 動いているバージョン (`config.version`) はリリースのイメージと、Mac・Windows のインストーラが書く
  * 起動スクリプト、Android のリリースの APK にだけ入っている。GitHub の
- * 「最新のリリース」のタグを runtime.ts の `UPDATE_CHECK_INTERVAL` (1 時間) ごとに取り、向こうが新しければ設定の入口に点を付ける
+ * 「最新のリリース」のタグを runtime.ts の `UPDATE_CHECK_INTERVAL` (10 分) ごとに取り、向こうが新しければ設定の入口に点を付ける
  * (`Shell.svelte`)。Windows の通知領域と Mac のメニューバーのアプリ (`tray/`) は、同じものを `/api/health` で読む。
  *
  * **リリースを消せば通知も消える。**「最新」は消したあとのバージョンになるので、次に
@@ -35,7 +35,7 @@ interface Available {
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 let available: Available | null = null;
-/** 繋がらないことを警告したか。警告は 1 回だけ出す (1 時間おきに同じ警告を出さない) */
+/** 繋がらないことを警告したか。警告は 1 回だけ出す (チェックのたびに同じ警告を出さない) */
 let warned = false;
 
 /** 直近に見比べた結果。画面はこれを読むだけ */
