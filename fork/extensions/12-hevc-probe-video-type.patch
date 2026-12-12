@@ -1,0 +1,90 @@
+diff --git a/src/lib/hevc-4k.test.ts b/src/lib/hevc-4k.test.ts
+index 06c6a4fd..d585c6ba 100644
+--- a/src/lib/hevc-4k.test.ts
++++ b/src/lib/hevc-4k.test.ts
+@@ -66,7 +66,7 @@ describe("4K の HEVC を再生できるか", () => {
+       {
+         type: "media-source",
+         video: {
+-          contentType: BROADCAST_HEVC_8K,
++          contentType: 'video/mp4; codecs="hvc1.2.4.L183.B0"',
+           width: 7680,
+           height: 4320,
+           framerate: 60000 / 1001,
+@@ -83,4 +83,25 @@ describe("4K の HEVC を再生できるか", () => {
+       height: 4320,
+     });
+   });
++
++  test("decodingInfo には映像だけの型を渡す (音声の codec が入っていると、Chrome はデコードできても違うと答える)", async () => {
++    // 実機の Chrome の答え方を真似た相手: video の contentType に音声 (mp4a) が入っていると supported を返さない
++    const chromeLike = {
++      isTypeSupported: (type: string) =>
++        type === BROADCAST_HEVC || type === BROADCAST_HEVC_8K,
++      decodingInfo: async (config: { video: { contentType: string } }) => ({
++        supported: !config.video.contentType.includes("mp4a"),
++      }),
++    };
++    expect(await broadcastHevcPlayable(chromeLike)).toBe(true);
++    expect(await broadcastHevcPlayable(chromeLike, BROADCAST_HEVC_8K)).toBe(
++      true,
++    );
++    expect(broadcastHevcVideo(BROADCAST_HEVC).contentType).toBe(
++      'video/mp4; codecs="hvc1.2.4.L153.B0"',
++    );
++    expect(broadcastHevcVideo(BROADCAST_HEVC_8K).contentType).toBe(
++      'video/mp4; codecs="hvc1.2.4.L183.B0"',
++    );
++  });
+ });
+diff --git a/src/lib/hevc-4k.ts b/src/lib/hevc-4k.ts
+index f19356a7..3ab1beb5 100644
+--- a/src/lib/hevc-4k.ts
++++ b/src/lib/hevc-4k.ts
+@@ -20,9 +20,9 @@ export interface BroadcastHevcVideo {
+   colorGamut: "rec2020";
+ }
+ 
+-/** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」) */
++/** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」)。型は映像だけのもの (`videoType`) */
+ export const BROADCAST_HEVC_VIDEO: BroadcastHevcVideo = {
+-  contentType: BROADCAST_HEVC,
++  contentType: videoType(BROADCAST_HEVC),
+   width: 3840,
+   height: 2160,
+   framerate: 60000 / 1001,
+@@ -42,7 +42,7 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
+   const level = /hvc1\.\d+(?:\.\d+)?\.[LH](\d+)/.exec(codecs)?.[1];
+   if (level !== undefined && Number(level) >= 183)
+     return {
+-      contentType: codecs,
++      contentType: videoType(codecs),
+       width: 7680,
+       height: 4320,
+       framerate: 60000 / 1001,
+@@ -51,7 +51,24 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
+       transferFunction: "hlg",
+       colorGamut: "rec2020",
+     };
+-  return { ...BROADCAST_HEVC_VIDEO, contentType: codecs };
++  return { ...BROADCAST_HEVC_VIDEO, contentType: videoType(codecs) };
++}
++
++/**
++ * **名乗った型から、映像だけの型を起こす** (`decodingInfo` の `video` に渡すもの)。
++ *
++ * 放送の型は音声 (AAC) と組だが、`video` の `contentType` に音声の codec まで入っていると、Chrome は
++ * 映像の構成として違うとみなし、デコードできる端末でも `supported` を返さない (実機の Chrome 159 で実測:
++ * 組のままでは false、映像だけにすると true で `smooth`・`powerEfficient` も true)。MSE の
++ * `isTypeSupported` は組のまま確かめる (そちらは組で通る) ので、変えるのは `decodingInfo` に渡す値だけ
++ */
++function videoType(codecs: string): string {
++  const list = /codecs="([^"]*)"/.exec(codecs)?.[1] ?? codecs;
++  const video = list
++    .split(",")
++    .map((item) => item.trim())
++    .find((item) => item.startsWith("hvc1") || item.startsWith("hev1"));
++  return video === undefined ? codecs : `video/mp4; codecs="${video}"`;
+ }
+ 
+ /** 調べるのに使うもの。ブラウザでは `MediaSource.isTypeSupported` と `navigator.mediaCapabilities.decodingInfo` */
