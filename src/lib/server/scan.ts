@@ -30,7 +30,11 @@
 
 import { type EitEvent, EpgReader } from "@danything/arib/eit";
 import { MmtEpgReader } from "@danything/arib/mh-eit";
-import { type AccessControl, TlvServiceReader } from "@danything/arib/mmt-si";
+import {
+  type AccessControl,
+  type TlvNetworkStream,
+  TlvServiceReader,
+} from "@danything/arib/mmt-si";
 import {
   type FoundService,
   type Network,
@@ -65,7 +69,13 @@ import { orm } from "./db";
 import { savePrograms, settle, sync, typeRank, unlistType } from "./epg";
 import { collectOnce } from "./epg-collect";
 import { emit } from "./events";
-import { knownNames, readLineup, type SatelliteType } from "./satellite";
+import {
+  knownNames,
+  readLineup,
+  type SatelliteType,
+  TLV_ENTRANCES,
+  tlvChannelName,
+} from "./satellite";
 import { markRemoved } from "./satellite-lineup";
 import { resolveConflicts } from "./scheduler";
 import { store, stored } from "./settings";
@@ -77,7 +87,6 @@ import {
   deleteChannels,
   getChannels,
   openChannel,
-  openChannelStream,
   putChannels,
   TunerBusyError,
   tunerList,
@@ -323,6 +332,8 @@ interface TlvScanResult extends ScanResult {
   accessOf: (serviceId: number) => AccessControl[];
   /** MH-SDT[actual] を受信できず、局を TLV-NIT と PLT から作ったか。局名は仮の名前 (`unnamedService`) */
   unnamed: boolean;
+  /** TLV-NIT に載っていた、そのネットワークの TLV ストリーム全部 (自分のものを含む)。衛星の TLV は 1 ストリーム 1 局なので、残りのストリームを探す手掛かり */
+  streams: readonly TlvNetworkStream[];
 }
 
 /**
@@ -362,6 +373,7 @@ export async function readTlvServices(
     signal,
     caSystemIdsOf: (serviceId: number) => reader.caSystemIdsOf(serviceId),
     accessOf: (serviceId: number) => reader.accessOf(serviceId),
+    streams: reader.network?.streams ?? [],
   };
   if (reader.complete)
     return {
@@ -928,7 +940,8 @@ class Scanner {
     const known = knownNames(current);
     const lineup = await readLineup(
       type,
-      (channel) => this.openWaiting(type, channel),
+      (channel) =>
+        this.openWaiting(type, channel).then((opened) => opened.stream),
       {
         timeout: TUNE_TIMEOUT,
         abort: this.aborter.signal,
@@ -940,15 +953,18 @@ class Scanner {
     );
     for (const line of lineup.log) this.onProgress({ line });
     if (this.aborted) return;
-    if (lineup.channels.length === 0) {
+    for (const entry of lineup.channels)
+      this.found.set(`${type}:${entry.channel}`, entry);
+    // BS は TLV (ISDB-S3 の 4K/8K) の中継器も開く。TS の NIT には載らないので、決め打ちの入口から読む
+    const tlvChannels = type === "BS" ? await this.satelliteTlv() : 0;
+    if (this.aborted) return;
+    if (lineup.channels.length === 0 && tlvChannels === 0) {
       this.onProgress({
         line: `${type}: 放送の一覧を読めませんでした。今のチャンネルをそのまま使います`,
         scanned: 1,
       });
       return;
     }
-    for (const entry of lineup.channels)
-      this.found.set(`${type}:${entry.channel}`, entry);
     this.lineups.add(type);
     const services = lineup.channels.reduce(
       (sum, entry) => sum + entry.services.length,
@@ -961,14 +977,115 @@ class Scanner {
     });
   }
 
+  /**
+   * **BS の TLV (ISDB-S3 の 4K/8K) の中継器を開いて、局を MH-SDT から読む** (`readTlvServices`)。
+   * 登録は TS と同じ種別 BS で、形式だけ `tlv` と書く (`channelEntry`)。見つけたチャンネル数を返す。
+   *
+   * 局ごとの CA_system_id は書かない (衛星の TS と同じ扱い)。エージェントが TLV と申告するストリームは
+   * エージェント側で復号済みという前提で、復号できる局として入れる (`types.decodableService` は
+   * CA_system_id が無ければ復号できるとする)。CATV の TLV と違い、通り道でスクランブルが残ることは無い
+   *
+   * 最初の入口が開けない・TLV でなければ、そのエージェントに TLV の受信手段は無いとみなして打ち切る
+   * (TS しか受けられないエージェントで入口の数だけ探し直さない)
+   */
+  private async satelliteTlv(): Promise<number> {
+    let added = 0;
+    /** 登録済みの TLV ストリーム ID。同じストリームを 2 度入れない */
+    const done = new Set<number>();
+    for (const entrance of TLV_ENTRANCES) {
+      if (this.aborted) break;
+      const got = await this.tlvProbe(entrance, done);
+      // 最初の入口が TLV でなければ、このエージェントに TLV の受信手段は無い
+      if (got === null) break;
+      added += got.added;
+      // TLV-NIT に載っていた残りのストリームも開く (1 ストリーム 1 局なので、入口だけでは全部は入らない)
+      for (const stream of got.streams) {
+        if (this.aborted) break;
+        if (done.has(stream.tlvStreamId)) continue;
+        if (
+          !stream.services.some((service) =>
+            SERVICE_TYPES.has(service.serviceType),
+          )
+        )
+          continue;
+        const name = tlvChannelName(stream.tlvStreamId);
+        if (name === null) continue;
+        const sub = await this.tlvProbe(name, done);
+        if (sub !== null) added += sub.added;
+      }
+      break;
+    }
+    return added;
+  }
+
+  /**
+   * TLV のチャンネルを 1 つ開いて登録する。開けなかった・TLV でなければ null (理由は記録に出す)。
+   * TLV と分かったら、局が無くても TLV-NIT のストリーム一覧と登録した数を返す。
+   * 登録の名前は、開いた名前ではなくストリーム自身の ID から作る (`tlvChannelName`)。
+   * `done` に登録済みのストリーム ID を足す
+   */
+  private async tlvProbe(
+    channel: string,
+    done: Set<number>,
+  ): Promise<{ streams: readonly TlvNetworkStream[]; added: number } | null> {
+    let opened: Awaited<ReturnType<typeof openChannel>>;
+    try {
+      opened = await this.openWaiting("BS", channel);
+    } catch (error) {
+      this.onProgress({
+        line: `${channel}: ${error instanceof Error ? error.message : String(error)}`,
+      });
+      return null;
+    }
+    if (opened.transport !== "tlv") {
+      void opened.stream.cancel().catch(() => {});
+      return null;
+    }
+    const epg = new MmtEpgReader();
+    const result = await readTlvServices(
+      opened.stream,
+      TLV_TIMEOUT,
+      this.aborter.signal,
+      epg,
+    );
+    if (this.aborted) return { streams: result.streams, added: 0 };
+    const services = result.services ?? [];
+    if (result.error !== null || services.length === 0) {
+      const why = result.error === null ? "" : ` (${result.error})`;
+      this.onProgress({
+        line: `${channel}: 局なし${why}  4K (MMT/TLV)`,
+      });
+      return { streams: result.streams, added: 0 };
+    }
+    const own = services[0]!.transportStreamId;
+    const name = tlvChannelName(own);
+    if (name === null || done.has(own))
+      return { streams: result.streams, added: 0 };
+    done.add(own);
+    this.found.set(
+      `BS:${name}`,
+      channelEntry("BS", name, services, undefined, "tlv", true),
+    );
+    this.keep("BS", epg);
+    this.onProgress({
+      line:
+        `${name}: ${services.length} 局  ${describeTlv(services, result.accessOf)}` +
+        (result.unnamed
+          ? "  MH-SDT を受信できなかったため、局名は仮の名前です。番組表の取得で受信したら直します"
+          : ""),
+      channels: 1,
+    });
+    return { streams: result.streams, added: 1 };
+  }
+
   /** 開く。**チューナーが塞がっていれば空くまで待つ** (地上波の総当たりと同じ。録画が終われば空く) */
   private async openWaiting(
     type: SatelliteType,
     channel: string,
-  ): Promise<ReadableStream<Uint8Array>> {
+  ): Promise<Awaited<ReturnType<typeof openChannel>>> {
     for (;;) {
       try {
-        return await openChannelStream(
+        return await openChannel(
           type,
           on(this.agent, channel),
           this.aborter.signal,

@@ -44,6 +44,18 @@ const ENTRANCES: Record<SatelliteType, readonly string[]> = {
 };
 
 /**
+ * TLV (ISDB-S3) の中継器の入口。**TS の NIT には載らない** (伝送方式が違う) ので、名前を決め打ちで開き、
+ * 選局の答えが TLV (`tuner.openChannel` の `transport`) かで判断する。
+ * BS-7・BS-11・BS-17 は右旋の 4K、BS-14 は左旋の 8K (NHK BS8K)。先頭は能力の判定に使う (BS-17 は常時放送している)
+ */
+export const TLV_ENTRANCES: readonly string[] = [
+  "BS17",
+  "BS07",
+  "BS11",
+  "BS14",
+];
+
+/**
  * 中継器の周波数 (kHz。放送の周波数)。BS は奇数で 38.36 MHz 刻み、CS は偶数で 40 MHz 刻み (ARIB STD-B20)。
  * エージェントの選局表 (`ChannelTable.cs`) が使う中間周波数は、これから 10678 MHz を引いたもの
  */
@@ -74,6 +86,17 @@ export function transponderOf(
   if (number > max) return null;
   if (type === "BS" && (number === 7 || number === 17)) return null;
   return number;
+}
+
+/**
+ * TLV ストリーム ID からチャンネルの名前 (`BS17:45328`)。TS の `BS15:16625` と同じ形 (中継器:ストリーム ID)。
+ * ストリーム ID は 0xB000 + 中継器番号×16 + スロットで、上位から中継器が分かる。
+ * 中継器の番号が名前の形 (2 桁) に収まらなければ null
+ */
+export function tlvChannelName(tlvStreamId: number): string | null {
+  const transponder = (tlvStreamId >> 4) - 0xb00;
+  if (transponder < 1 || transponder > 99) return null;
+  return `BS${String(transponder).padStart(2, "0")}:${tlvStreamId}`;
 }
 
 /** チャンネルの名前。TSID を付ければその TS、付けなければ中継器の先頭の TS (入口) */

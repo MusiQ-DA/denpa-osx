@@ -245,8 +245,12 @@ async function fill(
     if (scanState().state === "running") break;
     // 読んでいる間に設定から消された種別は書かない
     if (removedSatellites(agent.id).includes(type)) continue;
-    // 預ける先は放送の一覧を読んだエージェント (`lineup-follow.readFromAir` に渡したもの)
-    await putChannels(lineup.channels, [type], agent);
+    // 預ける先は放送の一覧を読んだエージェント (`lineup-follow.readFromAir` に渡したもの)。
+    // TLV (ISDB-S3) のチャンネルは TS の NIT からは作れないので、今あるものを残す
+    const tlv = channels.filter(
+      (channel) => channel.type === type && channel.transport === "tlv",
+    );
+    await putChannels([...lineup.channels, ...tlv], [type], agent);
     for (const network of goneNetworks(
       leftoverNetworks(channels, type, stored),
       lineup,
