@@ -4,6 +4,7 @@ import {
   type AdaptDecision,
   adaptNote,
   type AdaptSample,
+  AHEAD_ROOMY,
   AUDIO_AFTER,
   AUDIO_SHARE,
   AUDIO_WINDOW,
@@ -908,6 +909,67 @@ describe("放送に対する遅れの伸び", () => {
         route: "live",
         current: 1,
         ahead: 1,
+        pace: clear,
+        lag: LAG_GROW,
+        throughput: 2_000_000,
+      })?.decision,
+    ).toEqual({ step: 3, reason: "slow" });
+  });
+
+  test("放送のまま (段 0) でバッファが健全なら、遅れの伸びだけでは下げない", () => {
+    const clear: Pace = { backlog: 0, dropped: 0, speed: null };
+    // 実測の形 (BS4K の詰め替え): 受け取り 22 Mbit/s・先のバッファ 8.5 秒でも、遅れの伸びだけで
+    // 「回線が細い」と段 1 (変換) へ落とした。バッファが直接測れて健全なら、遅れは代替の物差しなので数えない
+    const a = new RungAdapter();
+    expect(
+      first(a, 0, 30_000, {
+        route: "live",
+        current: 0,
+        ahead: 8.5,
+        pace: clear,
+        lag: 2,
+        throughput: 22_000_000,
+      }),
+    ).toBeNull();
+    // 健全の下限 (AHEAD_ROOMY ちょうど) でも数えない
+    const b = new RungAdapter();
+    expect(
+      first(b, 0, 30_000, {
+        route: "live",
+        current: 0,
+        ahead: AHEAD_ROOMY,
+        pace: clear,
+        lag: LAG_GROW,
+        throughput: 22_000_000,
+      }),
+    ).toBeNull();
+  });
+
+  test("放送のまま (段 0) でも、バッファが AHEAD_ROOMY を切れば遅れの伸びで下げる", () => {
+    const a = new RungAdapter();
+    const clear: Pace = { backlog: 0, dropped: 0, speed: null };
+    // バッファが減って健全でなくなれば、遅れの物差しが戻る (本物の不足まで守らない)
+    expect(
+      first(a, 0, 30_000, {
+        route: "live",
+        current: 0,
+        ahead: AHEAD_ROOMY - 0.5,
+        pace: clear,
+        lag: LAG_GROW,
+        throughput: 22_000_000,
+      })?.decision,
+    ).toEqual({ step: 1, reason: "slow" });
+  });
+
+  test("変換の段では、バッファが健全でも遅れの伸びで下げる", () => {
+    const a = new RungAdapter();
+    const clear: Pace = { backlog: 0, dropped: 0, speed: null };
+    // 数えないのは放送のまま (段 0) だけ。変換の段はこれまでどおり
+    expect(
+      first(a, 0, 30_000, {
+        route: "live",
+        current: 1,
+        ahead: 8.5,
         pace: clear,
         lag: LAG_GROW,
         throughput: 2_000_000,
