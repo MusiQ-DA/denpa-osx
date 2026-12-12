@@ -1638,6 +1638,19 @@ describe("4K の局のライブ", () => {
     // TS の局の H.265 (GPU でエンコードしたもの) は今までどおり
     expect(codecsFor("hevc")).toContain("hvc1.1.6.L123");
   });
+
+  test("実物の映像の codec があれば、それを名乗る (8K の局は Level 6.1)", () => {
+    expect(codecsFor("hevc", "hevc", "hvc1.2.4.L183.B0")).toBe(
+      'video/mp4; codecs="hvc1.2.4.L183.B0,mp4a.40.2"',
+    );
+    // 分からなければ 4K の局の値
+    expect(codecsFor("hevc", "hevc", null)).toBe(BROADCAST_HEVC);
+    expect(codecsFor("hevc", "hevc", undefined)).toBe(BROADCAST_HEVC);
+    // エンコードする H.265 には使わない
+    expect(codecsFor("hevc", "mpeg2", "hvc1.2.4.L183.B0")).toContain(
+      "hvc1.1.6.L123",
+    );
+  });
 });
 
 /**

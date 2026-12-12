@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { BROADCAST_HEVC_VIDEO, broadcastHevcPlayable } from "./hevc-4k";
+import {
+  BROADCAST_HEVC_VIDEO,
+  broadcastHevcPlayable,
+  broadcastHevcVideo,
+} from "./hevc-4k";
 import { BROADCAST_HEVC } from "./live";
+
+/** 8K の局が名乗る型 (実物の SPS は Main 10・Level 6.1) */
+const BROADCAST_HEVC_8K = 'video/mp4; codecs="hvc1.2.4.L183.B0,mp4a.40.2"';
 
 /** **4K の局の放送の HEVC を再生できるか** (`broadcastHevcPlayable`)。MSE と、放送の値を渡した `decodingInfo` の両方で決める */
 describe("4K の HEVC を再生できるか", () => {
@@ -43,5 +50,37 @@ describe("4K の HEVC を再生できるか", () => {
   test("decodingInfo が無ければ MSE だけで決め、例外を投げたら再生できないとみなす", async () => {
     expect(await broadcastHevcPlayable(probe(true))).toBe(true);
     expect(await broadcastHevcPlayable(probe(true, "throw"))).toBe(false);
+  });
+
+  test("8K の局は、8K の値 (4320p・59.94 コマ・85 Mbit/s) で調べる", async () => {
+    asked.length = 0;
+    const probe8k = {
+      isTypeSupported: (type: string) => type === BROADCAST_HEVC_8K,
+      decodingInfo: async (config: unknown) => {
+        asked.push(config);
+        return { supported: true };
+      },
+    };
+    expect(await broadcastHevcPlayable(probe8k, BROADCAST_HEVC_8K)).toBe(true);
+    expect(asked).toEqual([
+      {
+        type: "media-source",
+        video: {
+          contentType: BROADCAST_HEVC_8K,
+          width: 7680,
+          height: 4320,
+          framerate: 60000 / 1001,
+          bitrate: 85_000_000,
+          transferFunction: "hlg",
+          colorGamut: "rec2020",
+        },
+      },
+    ]);
+    // 4K の局の値は今までどおり
+    expect(broadcastHevcVideo(BROADCAST_HEVC)).toEqual(BROADCAST_HEVC_VIDEO);
+    expect(broadcastHevcVideo(BROADCAST_HEVC_8K)).toMatchObject({
+      width: 7680,
+      height: 4320,
+    });
   });
 });

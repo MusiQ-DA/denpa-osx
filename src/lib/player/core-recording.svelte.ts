@@ -283,6 +283,8 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
    * `decodingInfo` に放送の値を渡して決める (`#lib/hevc-4k.ts`。ライブの 4K の局と同じ)。4K の局の録画を開いたときに調べる
    */
   let broadcastHevc = false;
+  /** `broadcastHevc` を調べた型 (再生プランが名乗った実物の codecs)。8K の録画は 4K の録画と level が違う (`ability`) */
+  let broadcastType: string | null = null;
   /** MPEG-2 を描いている途中で打ち切ったか。**選び直すまで MPEG-2 にしない** (`canvasFallBack`) */
   let rawGaveUp = $state(false);
   /** この端末で描ける形式 (`raw/support.ts`)。調べるまで null */
@@ -788,7 +790,7 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
     return {
       play: (type) => document.createElement("video").canPlayType(type) !== "",
       mse: (type) =>
-        type === BROADCAST_HEVC
+        type === BROADCAST_HEVC || type === broadcastType
           ? broadcastHevc
           : (pickMediaSource()?.Source.isTypeSupported(type) ?? false),
       mpeg2: rawCapable && !rawGaveUp,
@@ -818,8 +820,17 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
       if (got?.offers.some((offer) => offer.way === "raw") === true)
         rawCapable = rawUnsupported() === null;
       if (got?.broadcast === "hevc") {
+        // 詰め替えの形式が名乗った型で調べる (8K の録画は 4K の録画と level が違う)。形式が無ければ 4K の局の値
+        const offer = got.offers.find(
+          (o) => o.codec === "hevc" && o.way === "stream",
+        );
+        broadcastType =
+          offer?.codecs === undefined
+            ? BROADCAST_HEVC
+            : `video/mp4; codecs="${offer.codecs}"`;
         broadcastHevc = await broadcastHevcPlayable(
           browserHevcProbe(pickMediaSource()?.Source),
+          broadcastType,
         );
       }
       /*

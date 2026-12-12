@@ -61,21 +61,35 @@ export const LIVE_CODECS: { id: LiveCodec; label: string }[] = [
 export function codecsFor(
   codec: LiveCodec | "audio",
   broadcast: BroadcastCodec = "mpeg2",
+  broadcastVideo?: string | null,
 ): string {
   if (codec === "audio") return 'audio/mp4; codecs="mp4a.40.2"';
   if (codec === "av1") return 'video/mp4; codecs="av01.0.08M.08,Opus"';
   if (codec === "hevc")
     return broadcast === "hevc"
-      ? BROADCAST_HEVC
+      ? broadcastHevc(broadcastVideo)
       : 'video/mp4; codecs="hvc1.1.6.L123.B0,mp4a.40.2"';
   return 'video/mp4; codecs="avc1.640029,mp4a.40.2"';
 }
 
 /**
  * **4K の局の放送の HEVC と AAC を詰め替えた fMP4** (`server/live.ts` の 4K の経路。`mp4/mmt.ts`)。
- * Main 10 Profile・Level 5.1 (2160p60)。入れ物の中の名前は `hvc1` (Safari は `hev1` を受け取らない。VPS・SPS・PPS は `hvcC` にだけ置く。`mp4/mmt.ts`)
+ * Main 10 Profile・Level 5.1 (2160p60)。入れ物の中の名前は `hvc1` (Safari は `hev1` を受け取らない。VPS・SPS・PPS は `hvcC` にだけ置く。`mp4/mmt.ts`)。
+ *
+ * **これは 4K の局の値で、実物が分からないときの予備。** 8K の局は Level 6.1 (L183) なので、実物の映像の codec が
+ * 分かっているところ (ライブは init の `hvcC`、`.mmts` の再生プランは先頭の詰め替え) では `broadcastHevc` に渡して実物の値を名乗る
  */
 export const BROADCAST_HEVC = 'video/mp4; codecs="hvc1.2.4.L153.B0,mp4a.40.2"';
+
+/**
+ * 放送の HEVC の詰め替えの型。映像の codec (`hvc1.2.4.L183.B0` のような、実物の SPS から起こしたもの) があればそれを名乗り、
+ * 無ければ 4K の局の値 (`BROADCAST_HEVC`)。音声は放送の AAC (LC) で変わらない
+ */
+export function broadcastHevc(videoCodec?: string | null): string {
+  if (videoCodec === undefined || videoCodec === null || videoCodec === "")
+    return BROADCAST_HEVC;
+  return `video/mp4; codecs="${videoCodec},mp4a.40.2"`;
+}
 
 /**
  * **MSE に渡す型。MP4 の `Opus` は、小文字の `opus` を受け取れる端末では小文字にする。**
