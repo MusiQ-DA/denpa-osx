@@ -13,7 +13,17 @@ let package = Package(
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "DenpaTrayCore"),
-        .executableTarget(name: "denpa-tray", dependencies: ["DenpaTrayCore"]),
+        .executableTarget(
+            name: "denpa-tray",
+            dependencies: ["DenpaTrayCore"],
+            // Info.plist を埋め込む (LAN の http を許すため。Sources/denpa-tray/Info.plist)
+            linkerSettings: [
+                .unsafeFlags([
+                    "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT",
+                    "-Xlinker", "__info_plist", "-Xlinker", "Sources/denpa-tray/Info.plist",
+                ])
+            ]
+        ),
         .testTarget(name: "DenpaTrayCoreTests", dependencies: ["DenpaTrayCore"]),
     ]
 )

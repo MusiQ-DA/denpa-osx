@@ -21,8 +21,10 @@ import DenpaTrayCore
 import Network
 import Security
 
-let healthURL = URL(string: "http://127.0.0.1:3000/api/health")!
-let openURL = URL(string: "http://localhost:3000")!
+/// 別の機械の denpa を見る宛先 (`--remote`)。無ければ同じ機械の denpa を見る
+let remoteTarget = RemoteTarget.parse(arguments: Array(CommandLine.arguments.dropFirst()))
+let healthURL = remoteTarget?.healthURL ?? URL(string: "http://127.0.0.1:3000/api/health")!
+let openURL = remoteTarget?.openURL ?? URL(string: "http://localhost:3000")!
 
 /// 様子を取得する。答えなければ nil。結果はメインスレッドで返す
 func fetchHealth(_ done: @escaping @MainActor (Health?) -> Void) {
@@ -128,16 +130,16 @@ final class Tray: NSObject, NSApplicationDelegate {
         if item.menu != nil, shown == health { return }
         shown = health
         let symbol = health == nil ? "antenna.radiowaves.left.and.right.slash" : "antenna.radiowaves.left.and.right"
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: Words.summary(health))
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: Words.summary(health, remoteLabel: remoteTarget?.label))
         image?.isTemplate = true
         button.image = image
         button.imagePosition = .imageLeading
-        button.title = health?.latest == nil ? "" : "更新"
-        button.toolTip = Words.summary(health)
+        button.title = health?.latest == nil || !(remoteTarget?.canUpdate ?? true) ? "" : "更新"
+        button.toolTip = Words.summary(health, remoteLabel: remoteTarget?.label)
 
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let summary = NSMenuItem(title: Words.summary(health), action: nil, keyEquivalent: "")
+        let summary = NSMenuItem(title: Words.summary(health, remoteLabel: remoteTarget?.label), action: nil, keyEquivalent: "")
         summary.isEnabled = false
         menu.addItem(summary)
         menu.addItem(.separator())
@@ -145,8 +147,9 @@ final class Tray: NSObject, NSApplicationDelegate {
         open.target = self
         open.isEnabled = health != nil
         menu.addItem(open)
-        if let latest = health?.latest {
-            let update = NSMenuItem(title: Words.updateItem(latest), action: #selector(update), keyEquivalent: "")
+        if health != nil, remoteTarget?.canUpdate ?? health?.latest != nil {
+            let title = health?.latest.map(Words.updateItem) ?? Words.updateItemUnknown
+            let update = NSMenuItem(title: title, action: #selector(update), keyEquivalent: "")
             update.target = self
             menu.addItem(update)
         }
@@ -228,7 +231,7 @@ final class Tray: NSObject, NSApplicationDelegate {
         // Terminal で開く。.command は Terminal が開く種類で、Terminal を操作する許可は要らない
         let script = FileManager.default.temporaryDirectory.appendingPathComponent("denpa-update.command")
         do {
-            try Installer.command.write(to: script, atomically: true, encoding: .utf8)
+            try Installer.command(sshDestination: remoteTarget?.sshDestination).write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         } catch {
             return

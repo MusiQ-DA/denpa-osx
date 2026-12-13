@@ -46,6 +46,7 @@ final class HealthTests: XCTestCase {
 
     func test更新の項目() {
         XCTAssertEqual(Words.updateItem("v2.31.0"), "v2.31.0 に更新…")
+        XCTAssertEqual(Words.updateItemUnknown, "denpa を更新…")
     }
 
     func test録画もエンコードもしていなければ確かめずに更新する() {
@@ -72,6 +73,39 @@ final class HealthTests: XCTestCase {
         XCTAssertTrue(Installer.command.hasPrefix("#!/bin/bash\n"))
         XCTAssertTrue(Installer.command.contains(
             "curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open"
+        ))
+    }
+
+    func test別の機械の宛先を引数から読む() {
+        let target = RemoteTarget.parse(arguments: ["--remote", "http://192.168.0.66:3000/", "--ssh", "gateout@192.168.0.66"])
+        XCTAssertEqual(target?.baseURL.absoluteString, "http://192.168.0.66:3000")
+        XCTAssertEqual(target?.healthURL.absoluteString, "http://192.168.0.66:3000/api/health")
+        XCTAssertEqual(target?.label, "192.168.0.66:3000")
+        XCTAssertEqual(target?.canUpdate, true)
+        // SSH の宛先が無ければ様子を見るだけ
+        let watchOnly = RemoteTarget.parse(arguments: ["--remote", "https://denpa.example.com"])
+        XCTAssertEqual(watchOnly?.label, "denpa.example.com")
+        XCTAssertEqual(watchOnly?.canUpdate, false)
+        // --remote が無ければ同じ機械を見る。読めない URL も同じ機械に落とす
+        XCTAssertNil(RemoteTarget.parse(arguments: []))
+        XCTAssertNil(RemoteTarget.parse(arguments: ["--ssh", "gateout@192.168.0.66"]))
+        XCTAssertNil(RemoteTarget.parse(arguments: ["--remote", "ftp://192.168.0.66"]))
+        XCTAssertNil(RemoteTarget.parse(arguments: ["--remote"]))
+    }
+
+    func test別の機械の様子の1行には相手の名前を添える() {
+        XCTAssertEqual(Words.summary(nil, remoteLabel: "192.168.0.66:3000"), "denpa が応答しません (192.168.0.66:3000)")
+        XCTAssertEqual(
+            Words.summary(Health(version: "v2.30.0", latest: nil, recording: 1, encoding: 0), remoteLabel: "192.168.0.66:3000"),
+            "denpa v2.30.0 (192.168.0.66:3000)・録画中 1 本"
+        )
+    }
+
+    func test別の機械の更新はSSHで入ってinstall_shをsudoで流す() {
+        let command = Installer.command(sshDestination: "gateout@192.168.0.66")
+        XCTAssertTrue(command.contains(
+            "ssh -t -o ServerAliveInterval=30 'gateout@192.168.0.66' "
+                + "'curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open'"
         ))
     }
 

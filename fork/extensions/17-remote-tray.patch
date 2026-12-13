@@ -1,0 +1,311 @@
+diff --git a/docs/install-mac.md b/docs/install-mac.md
+index 894cb8b..77f884c 100644
+--- a/docs/install-mac.md
++++ b/docs/install-mac.md
+@@ -90,6 +90,26 @@ IT930x のファームウェアはエージェントに同梱しているので
+ - ターミナルに進み具合が出ます。録画を待つ間も、そこで待ちます。失敗したら、Enter を押すまで閉じません
+ - 入れ替える前にメニューバーのアプリも止め、入れ終えたら起動し直します (ほかの人のものは次のログインで新しくなる)
+ 
++**denpa 本体が入っていない Mac から、別の機械の denpa を見ることもできます。** `denpa-tray` はエージェントの
++tar.gz (`denpa-agent-<バージョン>-darwin-<arm64 | x64>.tar.gz`) に入っているので、それを取り出して
++`--remote <denpa の URL>` を付けて起こします。様子はその URL の `/api/health` を呼び、「denpa を開く」も
++その URL を開きます。メニューの 1 行には相手のホストとポートを添えます。
++
++- `--ssh <user@host>` を添えると更新の項目も出ます。相手の denpa が古くて新しいバージョンを
++  知らせられないときも項目は出て、「denpa を更新…」になります。選ぶとターミナルで SSH で入り、入った先で
++  install.sh の 1 行を sudo で流します (sudo のパスワードは入った先の機械のものを聞きます)。
++  録画中・エンコード中の確かめは、同じ機械で更新するときと同じです
++- `--ssh` が無ければ様子を見るだけです。新しいバージョンがあっても、アイコンの横の「更新」と
++  更新の項目は出しません
++- ログインしたら起きるようにするには、ユーザーの `~/Library/LaunchAgents` に plist を置き、
++  `ProgramArguments` に実行ファイルと `--remote`・`--ssh` の引数を書きます。denpa 本体も
++  エージェントもこの Mac には入れません
++- LAN のアドレスへ http で呼ぶときは、macOS のローカルネットワークの許可が要ります。
++  実行ファイル 1 個のままだと許可の確認が出ないことがあるので、そのときは
++  `denpa-tray.app/Contents/MacOS/denpa-tray` の形に包み、`Info.plist` に
++  `CFBundleIdentifier` と `NSLocalNetworkUsageDescription` を書いて起動します
++  (実機で確認済み。Tailscale のような VPN のアドレスなら、この許可は要りません)
++
+ ## 環境変数を足す (`denpa.env`)
+ 
+ **本体の環境変数は `/Library/Application Support/denpa/data/denpa.env` に `KEY=値` で書きます** (変数の一覧は [config.md](config.md))。
+diff --git a/tray/mac/Package.swift b/tray/mac/Package.swift
+index 7599cfa..cce1d70 100644
+--- a/tray/mac/Package.swift
++++ b/tray/mac/Package.swift
+@@ -13,7 +13,17 @@ let package = Package(
+     platforms: [.macOS(.v13)],
+     targets: [
+         .target(name: "DenpaTrayCore"),
+-        .executableTarget(name: "denpa-tray", dependencies: ["DenpaTrayCore"]),
++        .executableTarget(
++            name: "denpa-tray",
++            dependencies: ["DenpaTrayCore"],
++            // Info.plist を埋め込む (LAN の http を許すため。Sources/denpa-tray/Info.plist)
++            linkerSettings: [
++                .unsafeFlags([
++                    "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT",
++                    "-Xlinker", "__info_plist", "-Xlinker", "Sources/denpa-tray/Info.plist",
++                ])
++            ]
++        ),
+         .testTarget(name: "DenpaTrayCoreTests", dependencies: ["DenpaTrayCore"]),
+     ]
+ )
+diff --git a/tray/mac/Sources/DenpaTrayCore/Health.swift b/tray/mac/Sources/DenpaTrayCore/Health.swift
+index cc4b53e..43653e0 100644
+--- a/tray/mac/Sources/DenpaTrayCore/Health.swift
++++ b/tray/mac/Sources/DenpaTrayCore/Health.swift
+@@ -39,11 +39,71 @@ public struct Health: Equatable, Sendable {
+     }
+ }
+ 
++/// 別の機械で動く denpa を見るための宛先。`--remote <URL>` で起こされたときに使う。
++/// 更新は `--ssh <宛先>` があるときだけ出せる (その機械へ SSH で入り、install.sh を sudo で流す)
++public struct RemoteTarget: Equatable, Sendable {
++    /// denpa の入口 (`http://192.168.0.66:3000` の形。末尾の `/` は落とす)
++    public let baseURL: URL
++    /// 更新を流す SSH の宛先 (`user@host` の形)。無ければ様子を見るだけ
++    public let sshDestination: String?
++
++    public init?(baseURL: URL, sshDestination: String?) {
++        guard let scheme = baseURL.scheme, scheme == "http" || scheme == "https",
++              baseURL.host != nil
++        else { return nil }
++        var text = baseURL.absoluteString
++        while text.hasSuffix("/") { text.removeLast() }
++        guard let normalized = URL(string: text) else { return nil }
++        self.baseURL = normalized
++        self.sshDestination = sshDestination.flatMap { $0.isEmpty ? nil : $0 }
++    }
++
++    /// 引数から読む。`--remote <URL>` が無ければ nil (同じ機械の denpa を見る)。
++    /// `--ssh <宛先>` は `--remote` と組でだけ意味を持つ
++    public static func parse(arguments: [String]) -> RemoteTarget? {
++        var remote: String?
++        var ssh: String?
++        var index = 0
++        while index < arguments.count {
++            switch arguments[index] {
++            case "--remote" where index + 1 < arguments.count:
++                remote = arguments[index + 1]
++                index += 2
++            case "--ssh" where index + 1 < arguments.count:
++                ssh = arguments[index + 1]
++                index += 2
++            default:
++                index += 1
++            }
++        }
++        guard let remote, let url = URL(string: remote) else { return nil }
++        return RemoteTarget(baseURL: url, sshDestination: ssh)
++    }
++
++    /// 様子を呼ぶ URL
++    public var healthURL: URL { baseURL.appendingPathComponent("api/health") }
++    /// ブラウザで開く URL
++    public var openURL: URL { baseURL }
++    /// メニューに出す相手の名前 (ホストと、書かれていればポート)
++    public var label: String {
++        let host = baseURL.host ?? baseURL.absoluteString
++        return baseURL.port.map { "\(host):\($0)" } ?? host
++    }
++    /// 更新の項目を出せるか。SSH の宛先が無いと、別の機械では install.sh を流せない
++    public var canUpdate: Bool { sshDestination != nil }
++}
++
+ public enum Words {
+     /// メニューの先頭に出す 1 行 (選べない)。答えが無ければ、応答しないと出す
+     public static func summary(_ health: Health?) -> String {
+-        guard let health else { return "denpa が応答しません" }
+-        var line = "denpa \(health.version)"
++        summary(health, remoteLabel: nil)
++    }
++
++    /// 別の機械の denpa を見るときは、相手の名前を添える
++    public static func summary(_ health: Health?, remoteLabel: String?) -> String {
++        let suffix = remoteLabel.map { " (\($0))" } ?? ""
++        guard let health else { return "denpa が応答しません\(suffix)" }
++        var line = "denpa \(health.version)\(suffix)"
+         if health.recording > 0 { line += "・録画中 \(health.recording) 本" }
+         if health.encoding > 0 { line += "・エンコード中 \(health.encoding) 本" }
+         return line
+@@ -54,6 +114,10 @@ public enum Words {
+         "\(latest) に更新…"
+     }
+ 
++    /// 新しいバージョンが分かっていないときの更新の項目。別の機械を見るときは、
++    /// 相手の denpa が古くて更新通知を出せないことがあるので、項目だけは出す
++    public static let updateItemUnknown = "denpa を更新…"
++
+     /// 更新を始める前に確かめる文。録画もエンコードもしていなければ nil (確かめずに始める)。
+     /// 録画は止めない。install.sh が録画の終わりを待ってから入れ替える (mac_stop。本体は SIGTERM を受けると録画を待つ)。
+     /// エンコードは待たずに止まり、起動し直したあとで最初からやり直しになる (encoder.ts の requeueOrphanedJobs) ので、そう言って選んでもらう
+@@ -71,16 +135,25 @@ public enum Installer {
+     /// sudo のパスワードを聞き、録画を待つ間の表示と結果を Terminal に出す。ブラウザは開かない。
+     /// 読み込まれたら自分を消す。失敗したら Enter を押すまで閉じない
+     /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx)。本家のままだと、フォークの更新通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
+-    public static let command = """
+-        #!/bin/bash
+-        # denpa-tray が書いた (denpa を更新するために Terminal で開く)
+-        rm -f "$0"
+-        curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open || {
+-          echo
+-          read -r -p '更新できませんでした。Enter で閉じます'
+-        }
++    public static let command = command(sshDestination: nil)
++
++    /// 別の機械の denpa を更新するときは、SSH で入って同じ 1 行を流す。
++    /// sudo のパスワードは、入った先の機械のものを Terminal で聞く。
++    /// 録画を待つ間も接続が切れないよう、SSH の生存確認を送る
++    public static func command(sshDestination: String?) -> String {
++        let line = "curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open"
++        let run = sshDestination.map { "ssh -t -o ServerAliveInterval=30 \(Pairing.quote($0)) '\(line)'" } ?? line
++        return """
++            #!/bin/bash
++            # denpa-tray が書いた (denpa を更新するために Terminal で開く)
++            rm -f "$0"
++            \(run) || {
++              echo
++              read -r -p '更新できませんでした。Enter で閉じます'
++            }
+ 
+-        """
++            """
++    }
+ }
+ 
+ /// エージェントだけ入れたとき (install.sh --agent-only) の文言。denpa はこの Mac にいないので、エージェントが応答するかと、
+diff --git a/tray/mac/Sources/denpa-tray/App.swift b/tray/mac/Sources/denpa-tray/App.swift
+index f10ef2c..ad535d0 100644
+--- a/tray/mac/Sources/denpa-tray/App.swift
++++ b/tray/mac/Sources/denpa-tray/App.swift
+@@ -21,8 +21,10 @@ import DenpaTrayCore
+ import Network
+ import Security
+ 
+-let healthURL = URL(string: "http://127.0.0.1:3000/api/health")!
+-let openURL = URL(string: "http://localhost:3000")!
++/// 別の機械の denpa を見る宛先 (`--remote`)。無ければ同じ機械の denpa を見る
++let remoteTarget = RemoteTarget.parse(arguments: Array(CommandLine.arguments.dropFirst()))
++let healthURL = remoteTarget?.healthURL ?? URL(string: "http://127.0.0.1:3000/api/health")!
++let openURL = remoteTarget?.openURL ?? URL(string: "http://localhost:3000")!
+ 
+ /// 様子を取得する。答えなければ nil。結果はメインスレッドで返す
+ func fetchHealth(_ done: @escaping @MainActor (Health?) -> Void) {
+@@ -128,16 +130,16 @@ final class Tray: NSObject, NSApplicationDelegate {
+         if item.menu != nil, shown == health { return }
+         shown = health
+         let symbol = health == nil ? "antenna.radiowaves.left.and.right.slash" : "antenna.radiowaves.left.and.right"
+-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: Words.summary(health))
++        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: Words.summary(health, remoteLabel: remoteTarget?.label))
+         image?.isTemplate = true
+         button.image = image
+         button.imagePosition = .imageLeading
+-        button.title = health?.latest == nil ? "" : "更新"
+-        button.toolTip = Words.summary(health)
++        button.title = health?.latest == nil || !(remoteTarget?.canUpdate ?? true) ? "" : "更新"
++        button.toolTip = Words.summary(health, remoteLabel: remoteTarget?.label)
+ 
+         let menu = NSMenu()
+         menu.autoenablesItems = false
+-        let summary = NSMenuItem(title: Words.summary(health), action: nil, keyEquivalent: "")
++        let summary = NSMenuItem(title: Words.summary(health, remoteLabel: remoteTarget?.label), action: nil, keyEquivalent: "")
+         summary.isEnabled = false
+         menu.addItem(summary)
+         menu.addItem(.separator())
+@@ -145,8 +147,9 @@ final class Tray: NSObject, NSApplicationDelegate {
+         open.target = self
+         open.isEnabled = health != nil
+         menu.addItem(open)
+-        if let latest = health?.latest {
+-            let update = NSMenuItem(title: Words.updateItem(latest), action: #selector(update), keyEquivalent: "")
++        if health != nil, remoteTarget?.canUpdate ?? health?.latest != nil {
++            let title = health?.latest.map(Words.updateItem) ?? Words.updateItemUnknown
++            let update = NSMenuItem(title: title, action: #selector(update), keyEquivalent: "")
+             update.target = self
+             menu.addItem(update)
+         }
+@@ -228,7 +231,7 @@ final class Tray: NSObject, NSApplicationDelegate {
+         // Terminal で開く。.command は Terminal が開く種類で、Terminal を操作する許可は要らない
+         let script = FileManager.default.temporaryDirectory.appendingPathComponent("denpa-update.command")
+         do {
+-            try Installer.command.write(to: script, atomically: true, encoding: .utf8)
++            try Installer.command(sshDestination: remoteTarget?.sshDestination).write(to: script, atomically: true, encoding: .utf8)
+             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+         } catch {
+             return
+diff --git a/tray/mac/Sources/denpa-tray/Info.plist b/tray/mac/Sources/denpa-tray/Info.plist
+new file mode 100644
+index 0000000..85d4e0a
+--- /dev/null
++++ b/tray/mac/Sources/denpa-tray/Info.plist
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<!-- 実行ファイル 1 個で配るので、Info.plist はリンカで埋め込む (Package.swift)。
++     別の機械の denpa (--remote) は LAN の http で呼ぶため、ローカルネットワークへの
++     平文の接続だけを許す。同じ機械 (127.0.0.1) はもともと例外 -->
++<plist version="1.0">
++<dict>
++	<key>NSLocalNetworkUsageDescription</key>
++	<string>別の機械で動く denpa の様子を見るために使います</string>
++	<key>NSAppTransportSecurity</key>
++	<dict>
++		<key>NSAllowsLocalNetworking</key>
++		<true/>
++	</dict>
++</dict>
++</plist>
+diff --git a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
+index c6dbf32..e2db014 100644
+--- a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
++++ b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
+@@ -46,6 +46,7 @@ final class HealthTests: XCTestCase {
+ 
+     func test更新の項目() {
+         XCTAssertEqual(Words.updateItem("v2.31.0"), "v2.31.0 に更新…")
++        XCTAssertEqual(Words.updateItemUnknown, "denpa を更新…")
+     }
+ 
+     func test録画もエンコードもしていなければ確かめずに更新する() {
+@@ -75,6 +76,39 @@ final class HealthTests: XCTestCase {
+         ))
+     }
+ 
++    func test別の機械の宛先を引数から読む() {
++        let target = RemoteTarget.parse(arguments: ["--remote", "http://192.168.0.66:3000/", "--ssh", "gateout@192.168.0.66"])
++        XCTAssertEqual(target?.baseURL.absoluteString, "http://192.168.0.66:3000")
++        XCTAssertEqual(target?.healthURL.absoluteString, "http://192.168.0.66:3000/api/health")
++        XCTAssertEqual(target?.label, "192.168.0.66:3000")
++        XCTAssertEqual(target?.canUpdate, true)
++        // SSH の宛先が無ければ様子を見るだけ
++        let watchOnly = RemoteTarget.parse(arguments: ["--remote", "https://denpa.example.com"])
++        XCTAssertEqual(watchOnly?.label, "denpa.example.com")
++        XCTAssertEqual(watchOnly?.canUpdate, false)
++        // --remote が無ければ同じ機械を見る。読めない URL も同じ機械に落とす
++        XCTAssertNil(RemoteTarget.parse(arguments: []))
++        XCTAssertNil(RemoteTarget.parse(arguments: ["--ssh", "gateout@192.168.0.66"]))
++        XCTAssertNil(RemoteTarget.parse(arguments: ["--remote", "ftp://192.168.0.66"]))
++        XCTAssertNil(RemoteTarget.parse(arguments: ["--remote"]))
++    }
++
++    func test別の機械の様子の1行には相手の名前を添える() {
++        XCTAssertEqual(Words.summary(nil, remoteLabel: "192.168.0.66:3000"), "denpa が応答しません (192.168.0.66:3000)")
++        XCTAssertEqual(
++            Words.summary(Health(version: "v2.30.0", latest: nil, recording: 1, encoding: 0), remoteLabel: "192.168.0.66:3000"),
++            "denpa v2.30.0 (192.168.0.66:3000)・録画中 1 本"
++        )
++    }
++
++    func test別の機械の更新はSSHで入ってinstall_shをsudoで流す() {
++        let command = Installer.command(sshDestination: "gateout@192.168.0.66")
++        XCTAssertTrue(command.contains(
++            "ssh -t -o ServerAliveInterval=30 'gateout@192.168.0.66' "
++                + "'curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open'"
++        ))
++    }
++
+     func testエージェントだけのときは応答するかを出す() {
+         XCTAssertEqual(AgentWords.summary(true), "エージェントが応答しています")
+         XCTAssertEqual(AgentWords.summary(false), "エージェントが応答しません")

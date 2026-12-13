@@ -147,6 +147,15 @@
     (約 59.9 コマ/秒で実コマが伸びる)・H.264 変換・BS8K の詰め替え
     (7680×4320)・.mmts 録画再生まで実証済み。
 
+17. **メニューバーのアプリで別の機械の denpa を見て、更新も始める** (`17-remote-tray.patch`)
+    `denpa-tray` は同じ機械の denpa しか見られなかったため、録画している機械
+    (古い iMac など) の更新は、その機械の前か SSH の手作業でしか始められなかった。
+    `--remote <URL>` で起こすと、その URL の `/api/health` を呼んで様子を出し、
+    「denpa を開く」もその URL を開く。`--ssh <user@host>` を添えると更新の項目も
+    出て、選ぶとターミナルで SSH で入り、入った先で install.sh を sudo で流す
+    (sudo のパスワードは入った先の機械のものを聞く)。`--ssh` が無ければ様子を
+    見るだけ。denpa 本体が入っていない手元の Mac に置く形を想定する。
+
 ### 自動追従
 
 - `fork/apply_patches.py` / `.github/workflows/follow-upstream.yml`: 本家の新版への
