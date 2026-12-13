@@ -104,6 +104,11 @@ tar.gz (`denpa-agent-<バージョン>-darwin-<arm64 | x64>.tar.gz`) に入っ�
 - ログインしたら起きるようにするには、ユーザーの `~/Library/LaunchAgents` に plist を置き、
   `ProgramArguments` に実行ファイルと `--remote`・`--ssh` の引数を書きます。denpa 本体も
   エージェントもこの Mac には入れません
+- LAN のアドレスへ http で呼ぶときは、macOS のローカルネットワークの許可が要ります。
+  実行ファイル 1 個のままだと許可の確認が出ないことがあるので、そのときは
+  `denpa-tray.app/Contents/MacOS/denpa-tray` の形に包み、`Info.plist` に
+  `CFBundleIdentifier` と `NSLocalNetworkUsageDescription` を書いて起動します
+  (実機で確認済み。Tailscale のような VPN のアドレスなら、この許可は要りません)
 
 ## 環境変数を足す (`denpa.env`)
 

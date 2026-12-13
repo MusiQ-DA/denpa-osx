@@ -1,8 +1,8 @@
 diff --git a/docs/install-mac.md b/docs/install-mac.md
-index 894cb8b..ff5afe9 100644
+index 894cb8b..77f884c 100644
 --- a/docs/install-mac.md
 +++ b/docs/install-mac.md
-@@ -90,6 +90,21 @@ IT930x のファームウェアはエージェントに同梱しているので
+@@ -90,6 +90,26 @@ IT930x のファームウェアはエージェントに同梱しているので
  - ターミナルに進み具合が出ます。録画を待つ間も、そこで待ちます。失敗したら、Enter を押すまで閉じません
  - 入れ替える前にメニューバーのアプリも止め、入れ終えたら起動し直します (ほかの人のものは次のログインで新しくなる)
  
@@ -20,6 +20,11 @@ index 894cb8b..ff5afe9 100644
 +- ログインしたら起きるようにするには、ユーザーの `~/Library/LaunchAgents` に plist を置き、
 +  `ProgramArguments` に実行ファイルと `--remote`・`--ssh` の引数を書きます。denpa 本体も
 +  エージェントもこの Mac には入れません
++- LAN のアドレスへ http で呼ぶときは、macOS のローカルネットワークの許可が要ります。
++  実行ファイル 1 個のままだと許可の確認が出ないことがあるので、そのときは
++  `denpa-tray.app/Contents/MacOS/denpa-tray` の形に包み、`Info.plist` に
++  `CFBundleIdentifier` と `NSLocalNetworkUsageDescription` を書いて起動します
++  (実機で確認済み。Tailscale のような VPN のアドレスなら、この許可は要りません)
 +
  ## 環境変数を足す (`denpa.env`)
  
@@ -232,10 +237,10 @@ index f10ef2c..ad535d0 100644
              return
 diff --git a/tray/mac/Sources/denpa-tray/Info.plist b/tray/mac/Sources/denpa-tray/Info.plist
 new file mode 100644
-index 0000000..5f17d47
+index 0000000..85d4e0a
 --- /dev/null
 +++ b/tray/mac/Sources/denpa-tray/Info.plist
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,16 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 +<!-- 実行ファイル 1 個で配るので、Info.plist はリンカで埋め込む (Package.swift)。
@@ -243,6 +248,8 @@ index 0000000..5f17d47
 +     平文の接続だけを許す。同じ機械 (127.0.0.1) はもともと例外 -->
 +<plist version="1.0">
 +<dict>
++	<key>NSLocalNetworkUsageDescription</key>
++	<string>別の機械で動く denpa の様子を見るために使います</string>
 +	<key>NSAppTransportSecurity</key>
 +	<dict>
 +		<key>NSAllowsLocalNetworking</key>
