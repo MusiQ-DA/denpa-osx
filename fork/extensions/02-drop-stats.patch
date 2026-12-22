@@ -1,8 +1,8 @@
 diff --git a/docs/screens.md b/docs/screens.md
-index e3e8036b..978a9598 100644
+index 74e03e9..9a8f265 100644
 --- a/docs/screens.md
 +++ b/docs/screens.md
-@@ -311,7 +311,8 @@ denpa とエージェントは同じバージョンで使うもので、違っ
+@@ -321,7 +321,8 @@ denpa とエージェントは同じバージョンで使うもので、違っ
      そのときのコーデック・段・受け取りの速さ・段に要る速さ・測った回線の速さ・サーバのエンコードの速さ・バッファ。
      端末の localStorage に新しいほうから 40 件まで覚え、サーバには送りません。同じ判断が続く間 (サーバのエンコードが追いつかない間など) は 1 分に 1 件です
    - チューナー: チューナーごとの使っている用途・受信の状態・C/N・強度と、エージェントが知らせた機材の異常 (新しいほうから 20 件)。
@@ -13,7 +13,7 @@ index e3e8036b..978a9598 100644
    IP アドレス・ホスト名・メールアドレス・ホームフォルダのユーザー名です。`[カード番号]` `[IP]` `[ホスト名]` のように、何を伏せたかは残します
  - 番組名・局名・ファイル名は伏せません (どこで起きたかを確かめるのに要ります)
 diff --git a/src/lib/server/recorder.ts b/src/lib/server/recorder.ts
-index 91745501..b6a97a7c 100644
+index c472da7..a362373 100644
 --- a/src/lib/server/recorder.ts
 +++ b/src/lib/server/recorder.ts
 @@ -11,6 +11,7 @@ import { RECORDED_EXT } from "#lib/source.js";
@@ -24,7 +24,7 @@ index 91745501..b6a97a7c 100644
  import {
    isSatellite,
    type Recording,
-@@ -49,6 +50,7 @@ import { reachable, StorageUnreachable } from "./storage";
+@@ -50,6 +51,7 @@ import { reachable, StorageUnreachable } from "./storage";
  import { placeFile } from "./storage-copy";
  import { chunks } from "./stream";
  import { parseTitle } from "./title";
@@ -32,7 +32,7 @@ index 91745501..b6a97a7c 100644
  import {
    expectTransport,
    openChannel,
-@@ -163,6 +165,8 @@ function createRecording(reservation: Reservation): Recording {
+@@ -164,6 +166,8 @@ function createRecording(reservation: Reservation): Recording {
         */
        record_from: reservation.record_from,
        record_to: reservation.record_to,
@@ -41,7 +41,7 @@ index 91745501..b6a97a7c 100644
        audio_type: program?.audio_type ?? null,
        // 番組表の行は 24 時間で消える。録り直しのときにも要るので写しておく
        genre_detail: program?.genre_detail ?? null,
-@@ -717,6 +721,11 @@ async function pump(
+@@ -718,6 +722,11 @@ async function pump(
     * (そのときはエンコードのときに測る。`recorded-bml.ts`)。測れたら行に書いて、あとは渡さない。
     * 4K の局 (TLV) は PCR を持たないので測らない (実況のコメントは録り始める予定の時刻で合わせる。`recording.tsHeadOf`)
     */
@@ -53,7 +53,7 @@ index 91745501..b6a97a7c 100644
    let measure =
      service.transport === "ts" &&
      recording.ts_head === null &&
-@@ -951,6 +960,7 @@ async function pump(
+@@ -952,6 +961,7 @@ async function pump(
                wroteProgram = true;
              written += out.byteLength;
              if (!sink.write(out)) await once(sink, "drain");
@@ -61,7 +61,7 @@ index 91745501..b6a97a7c 100644
              if (measure !== null) {
                measure.feed(out);
                if (measure.head !== null) {
-@@ -1032,16 +1042,39 @@ async function pump(
+@@ -1033,16 +1043,39 @@ async function pump(
      return;
    }
  
@@ -106,7 +106,7 @@ index 91745501..b6a97a7c 100644
    // 字幕のインデックスは、エンコードを待ち行列に入れ終えたころに読み始める (`caption-index.ts`)
 diff --git a/src/lib/server/ts-drop-check.ts b/src/lib/server/ts-drop-check.ts
 new file mode 100644
-index 00000000..68da27cc
+index 0000000..68da27c
 --- /dev/null
 +++ b/src/lib/server/ts-drop-check.ts
 @@ -0,0 +1,83 @@
@@ -195,7 +195,7 @@ index 00000000..68da27cc
 +}
 diff --git a/src/lib/server/ts-drops.test.ts b/src/lib/server/ts-drops.test.ts
 new file mode 100644
-index 00000000..ebe288b7
+index 0000000..ebe288b
 --- /dev/null
 +++ b/src/lib/server/ts-drops.test.ts
 @@ -0,0 +1,104 @@
@@ -305,7 +305,7 @@ index 00000000..ebe288b7
 +});
 diff --git a/src/lib/server/ts-drops.ts b/src/lib/server/ts-drops.ts
 new file mode 100644
-index 00000000..8303357e
+index 0000000..8303357
 --- /dev/null
 +++ b/src/lib/server/ts-drops.ts
 @@ -0,0 +1,106 @@
@@ -416,10 +416,21 @@ index 00000000..8303357e
 +  };
 +}
 diff --git a/src/routes/watch/[id]/+page.server.ts b/src/routes/watch/[id]/+page.server.ts
-index b78b78f6..ddbed46c 100644
+index 26e5e0f..60de609 100644
 --- a/src/routes/watch/[id]/+page.server.ts
 +++ b/src/routes/watch/[id]/+page.server.ts
-@@ -15,6 +15,11 @@ import { recordingFromForm, tsHeadOf } from "#lib/server/recording.js";
+@@ -1,4 +1,4 @@
+-import { error, redirect } from "@sveltejs/kit";
++import { error, fail, redirect } from "@sveltejs/kit";
+ import { eq, getTableColumns } from "drizzle-orm";
+ 
+ import { parseId } from "#lib/id.js";
+@@ -10,10 +10,15 @@ import { encodedFile } from "#lib/server/library.js";
+ import { relative } from "#lib/server/paths.js";
+ import { rulerOf } from "#lib/server/playback.js";
+ import { recordedData } from "#lib/server/recorded-bml.js";
+-import { tsHeadOf } from "#lib/server/recording.js";
++import { recordingFromForm, tsHeadOf } from "#lib/server/recording.js";
  import { lastEncodeError, recordings } from "#lib/server/schema.js";
  import { settings } from "#lib/server/settings.js";
  import { reachable } from "#lib/server/storage.js";
@@ -431,7 +442,7 @@ index b78b78f6..ddbed46c 100644
  import { viewingOptions } from "#lib/server/viewing.js";
  import { tsPathOf } from "#lib/source.js";
  import { fromTsTime } from "#lib/ts/watch.js";
-@@ -101,6 +106,28 @@ export async function load({ params, url }) {
+@@ -102,6 +107,28 @@ export const load = (async ({ params, url }) => {
      scene,
      /** この録画の切り抜きの数 (右の列の「この録画の切り抜き」) */
      clips: countClips({ recording: id }),
@@ -460,10 +471,11 @@ index b78b78f6..ddbed46c 100644
      /** 開いた名前が家の中か (`#lib/host.ts` の `indoorHost`)。変換するストリームの「自動」の順に効く (`ts/playback.ts` の `pickOffer`) */
      indoor: viewing.indoor,
      /**
-@@ -126,6 +153,16 @@ export async function load({ params, url }) {
- }
- 
- export const actions = {
+@@ -125,3 +152,15 @@ export const load = (async ({ params, url }) => {
+     },
+   };
+ }) satisfies PageServerLoad;
++export const actions = {
 +  /** ドロップの後追い検査を始める (フォークの独自拡張。裏で読み、終わると行に書く) */
 +  drops: async ({ request }) => {
 +    const form = await request.formData();
@@ -474,14 +486,12 @@ index b78b78f6..ddbed46c 100644
 +    if (refused !== null) return fail(409, { message: refused });
 +    return { dropStarted: true };
 +  },
-   /** 観終わったその場で消す (末尾はたいてい CM なので、流したまま消せる。2 回押させるのは一覧と同じ) */
-   delete: async ({ request, url }) => {
-     const form = await request.formData();
++};
 diff --git a/src/routes/watch/[id]/+page.svelte b/src/routes/watch/[id]/+page.svelte
-index ec8db4a2..0fa85470 100644
+index 7fbba80..737b0d4 100644
 --- a/src/routes/watch/[id]/+page.svelte
 +++ b/src/routes/watch/[id]/+page.svelte
-@@ -1108,6 +1108,36 @@
+@@ -1095,6 +1095,36 @@
        <div class="small muted meta num" data-testid="watch-meta">
          {recordedDuration(rec)}・{size(rec.ts_size)}
        </div>

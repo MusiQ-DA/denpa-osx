@@ -1,8 +1,8 @@
-diff --git a/drizzle/0062_complete_wilson_fisk.sql b/drizzle/0062_complete_wilson_fisk.sql
+diff --git a/drizzle/0063_complete_wilson_fisk.sql b/drizzle/0063_complete_wilson_fisk.sql
 new file mode 100644
-index 00000000..b4b2e0e0
+index 0000000..b4b2e0e
 --- /dev/null
-+++ b/drizzle/0062_complete_wilson_fisk.sql
++++ b/drizzle/0063_complete_wilson_fisk.sql
 @@ -0,0 +1,32 @@
 +CREATE TABLE `quality_events` (
 +	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -37,12 +37,12 @@ index 00000000..b4b2e0e0
 +--> statement-breakpoint
 +CREATE INDEX `quality_events_at` ON `quality_events` (`at`);
 \ No newline at end of file
-diff --git a/drizzle/meta/0062_snapshot.json b/drizzle/meta/0062_snapshot.json
+diff --git a/drizzle/meta/0063_snapshot.json b/drizzle/meta/0063_snapshot.json
 new file mode 100644
-index 00000000..a5fa3edc
+index 0000000..5cd8fb3
 --- /dev/null
-+++ b/drizzle/meta/0062_snapshot.json
-@@ -0,0 +1,3502 @@
++++ b/drizzle/meta/0063_snapshot.json
+@@ -0,0 +1,3642 @@
 +{
 +  "version": "6",
 +  "dialect": "sqlite",
@@ -1512,6 +1512,146 @@ index 00000000..a5fa3edc
 +      },
 +      "indexes": {},
 +      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "jikkyo_saves": {
++      "name": "jikkyo_saves",
++      "columns": {
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "channel": {
++          "name": "channel",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "from_at": {
++          "name": "from_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "to_at": {
++          "name": "to_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "official": {
++          "name": "official",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "official_from": {
++          "name": "official_from",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "official_to": {
++          "name": "official_to",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "kakolog": {
++          "name": "kakolog",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "attempts": {
++          "name": "attempts",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "next_at": {
++          "name": "next_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "version": {
++          "name": "version",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "data": {
++          "name": "data",
++          "type": "blob",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "count": {
++          "name": "count",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "saved_at": {
++          "name": "saved_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "jikkyo_saves_next": {
++          "name": "jikkyo_saves_next",
++          "columns": [
++            "next_at"
++          ],
++          "isUnique": false
++        },
++        "jikkyo_saves_channel": {
++          "name": "jikkyo_saves_channel",
++          "columns": [
++            "channel",
++            "to_at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {
++        "jikkyo_saves_recording_id_recordings_id_fk": {
++          "name": "jikkyo_saves_recording_id_recordings_id_fk",
++          "tableFrom": "jikkyo_saves",
++          "tableTo": "recordings",
++          "columnsFrom": [
++            "recording_id"
++          ],
++          "columnsTo": [
++            "id"
++          ],
++          "onDelete": "cascade",
++          "onUpdate": "no action"
++        }
++      },
 +      "compositePrimaryKeys": {},
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
@@ -3547,26 +3687,26 @@ index 00000000..a5fa3edc
 +}
 \ No newline at end of file
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index 00737096..928334eb 100644
+index fd0ebed..5384c5a 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -435,6 +435,13 @@
+@@ -442,6 +442,13 @@
        "when": 1797042405810,
-       "tag": "0061_furry_skullbuster",
+       "tag": "0062_furry_skullbuster",
        "breakpoints": true
 +    },
 +    {
-+      "idx": 62,
++      "idx": 63,
 +      "version": "6",
 +      "when": 1797064013854,
-+      "tag": "0062_complete_wilson_fisk",
++      "tag": "0063_complete_wilson_fisk",
 +      "breakpoints": true
      }
    ]
  }
 \ No newline at end of file
 diff --git a/src/lib/playback-log.test.ts b/src/lib/playback-log.test.ts
-index 859f94a3..49d2157a 100644
+index 859f94a..49d2157 100644
 --- a/src/lib/playback-log.test.ts
 +++ b/src/lib/playback-log.test.ts
 @@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -3611,7 +3751,7 @@ index 859f94a3..49d2157a 100644
 +  });
 +});
 diff --git a/src/lib/playback-log.ts b/src/lib/playback-log.ts
-index 717da3fc..5e8b3f41 100644
+index 717da3f..5e8b3f4 100644
 --- a/src/lib/playback-log.ts
 +++ b/src/lib/playback-log.ts
 @@ -176,11 +176,26 @@ export function loadPlayback(): PlaybackEvent[] {
@@ -3642,7 +3782,7 @@ index 717da3fc..5e8b3f41 100644
    const next = pushPlayback(list, event);
    if (next.length !== list.length || next.at(-1) !== list.at(-1))
 diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
-index 9ee0e39e..0f0778c0 100644
+index 0ecfc03..543e003 100644
 --- a/src/lib/player/core-recording.svelte.ts
 +++ b/src/lib/player/core-recording.svelte.ts
 @@ -71,6 +71,7 @@ import { playable, RecordingFeed } from "#lib/player/feed-recording.js";
@@ -3653,8 +3793,8 @@ index 9ee0e39e..0f0778c0 100644
  import { canvasSupport, rawUnsupported } from "#lib/raw/support.js";
  import {
    type RemuxPlayer,
-@@ -175,6 +176,8 @@ export interface RecordingPlaybackOptions {
- }
+@@ -178,6 +179,8 @@ export interface RecordingPlaybackOptions {
+ const tenth = (value: number): number => Math.round(value * 10) / 10;
  
  export function recordingPlayback(options: RecordingPlaybackOptions) {
 +  // 段の判断をサーバにも残す (フォーク独自拡張6。録画は局を持たないので serviceId は null)
@@ -3663,7 +3803,7 @@ index 9ee0e39e..0f0778c0 100644
    const rec = $derived(options.recording());
    /** 映像を入れる箱。canvas で描くときは映像の canvas をここに差し込み、BML はこれを動かす (`DataBroadcast` の `placeVideo`) */
 diff --git a/src/lib/player/core.svelte.ts b/src/lib/player/core.svelte.ts
-index ce5124a5..0873978a 100644
+index 3e70ef3..5a358ab 100644
 --- a/src/lib/player/core.svelte.ts
 +++ b/src/lib/player/core.svelte.ts
 @@ -117,6 +117,10 @@ import {
@@ -3677,7 +3817,7 @@ index ce5124a5..0873978a 100644
  import type { RawEngine } from "#lib/raw/engine.js";
  import type { GrabSize, RawInput } from "#lib/raw/messages.js";
  import {
-@@ -389,6 +393,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -395,6 +399,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
    /** 映像の無い局でデータ放送を自動で開いたか。閉じたあとに開き直さない。局を替えたら (`tune` の `keepList` が false) 下ろす */
    let openedVideoless = false;
    const adapter = new RungAdapter();
@@ -3686,7 +3826,7 @@ index ce5124a5..0873978a 100644
    /** 放送に対する遅れの伸び (`AdaptSample.lag`)。リクエストし直すたびに測り直す */
    const lagMeter = new LagMeter();
    /** 測った回線の速さ (`AdaptSample.capacity`。`probeLink`)。まだ測っていなければ null */
-@@ -710,6 +716,64 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -716,6 +722,64 @@ export function playbackCore(options: PlaybackCoreOptions) {
     * ([stream.md](../../../docs/stream.md#一瞬止まって遅延が増えていく))
     */
    let stalls = $state(0);
@@ -3751,7 +3891,7 @@ index ce5124a5..0873978a 100644
    /** 映した 1 枚ごとに `pace` を回した最後の時刻 (ms。`PACE_EVERY`) */
    let pacedAt = 0;
    /**
-@@ -1743,6 +1807,9 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -1754,6 +1818,9 @@ export function playbackCore(options: PlaybackCoreOptions) {
     * 必要は無い (`setAudio`)。MediaSource を作り直す `start` からも通る
     */
    function clear(): void {
@@ -3761,7 +3901,7 @@ index ce5124a5..0873978a 100644
      // 前の MSE に並んでいる塊は足さない (`ours`)。開く前なら、開いても何もしない
      sink?.destroy();
      sink = null;
-@@ -1785,6 +1852,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -1797,6 +1864,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
     * @param keepList 選んでいる字幕を残すか (`forget`)。同じ局へ繋ぎ直すときだけ true
     */
    function reset(keepList = false): void {
@@ -3769,7 +3909,7 @@ index ce5124a5..0873978a 100644
      feed.close();
      forget(keepList);
    }
-@@ -2292,6 +2360,18 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2309,6 +2377,18 @@ export function playbackCore(options: PlaybackCoreOptions) {
      target: Tuned,
      keepList = false,
    ): Promise<void> {
@@ -3788,7 +3928,7 @@ index ce5124a5..0873978a 100644
      chase = null;
  
      // 別の局へ移るなら、カードの番号は選局したエージェントから知らされ直す (`card`)
-@@ -2327,6 +2407,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2344,6 +2424,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
      keepList = false,
      broadcast?: BroadcastCodec,
    ): Promise<void> {
@@ -3797,7 +3937,7 @@ index ce5124a5..0873978a 100644
      tuned = null;
      // 追っかけは局を選ばない。待っていた選局の答え (`closing`) はもう来ないので、データ放送は閉じない
      closing = null;
-@@ -2499,6 +2581,16 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2516,6 +2598,16 @@ export function playbackCore(options: PlaybackCoreOptions) {
      dropSpare();
      startup = { at: performance.now() };
      element = video;
@@ -3814,7 +3954,7 @@ index ce5124a5..0873978a 100644
      left = false;
      // リクエストし直すのはこれ。観終えるのを待っていたなら、もう待たない (`resumeChase`)
      stopResuming();
-@@ -2523,6 +2615,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2540,6 +2632,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
      }
      // 数え直す。再エンコードでも MediaSource から作り直しになるので、前の数は続きではない
      stalls = 0;
@@ -3824,7 +3964,7 @@ index ce5124a5..0873978a 100644
      forgetMeasures(Date.now());
 diff --git a/src/lib/quality-report.ts b/src/lib/quality-report.ts
 new file mode 100644
-index 00000000..fc6d3152
+index 0000000..fc6d315
 --- /dev/null
 +++ b/src/lib/quality-report.ts
 @@ -0,0 +1,86 @@
@@ -3915,10 +4055,10 @@ index 00000000..fc6d3152
 +  post({ kind: "summary", device: deviceLabel(), ...summary });
 +}
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index 544d2a99..40fffa02 100644
+index 6cbc80a..5d420b9 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
-@@ -2272,6 +2272,10 @@ class Session {
+@@ -2281,6 +2281,10 @@ class Session {
    private light: Light = { half: false, gpu: false };
    /** いまの ffmpeg がソフトウェアでエンコードしているか (`lighten` で GPU に移せるかを見る) */
    private software = false;
@@ -3929,7 +4069,7 @@ index 544d2a99..40fffa02 100644
    /** エンコードの遅れを数える (`lighten`) */
    private readonly lag = new EncodeLag();
  
-@@ -2310,6 +2314,41 @@ class Session {
+@@ -2319,6 +2323,41 @@ class Session {
      );
    }
  
@@ -3971,7 +4111,7 @@ index 544d2a99..40fffa02 100644
    /**
     * いまの ffmpeg が映像をエンコードせずに写しているか (TS で送る 4K の局の `hevc`。`copiesVideo`)。
     * 映像のコーデックは PMT を読んでから決まるので、ffmpeg を起こすたびに決め直す (`runEncode`)
-@@ -2848,6 +2887,7 @@ class Session {
+@@ -2857,6 +2896,7 @@ class Session {
          this.noMedia = null;
          this.copied = copiesVideo(this.transport, video, this.codec);
          this.software = hw === null && !this.copied;
@@ -3979,7 +4119,7 @@ index 544d2a99..40fffa02 100644
          // 遅れと速さは ffmpeg ごとに数え直す (前の ffmpeg の遅れと、起こし直した直後の速さを合わせない)
          this.lag.reset();
          this.meter = new SpeedMeter();
-@@ -4001,6 +4041,7 @@ class Session {
+@@ -4010,6 +4050,7 @@ class Session {
        if (viewer.side === true) this.tellOne(viewer, { type: "ended" });
      // 選び直しで同じ目印の新しいものが載っていたら、そちらは消さない
      if (sessions.get(this.id) === this) sessions.delete(this.id);
@@ -3987,7 +4127,7 @@ index 544d2a99..40fffa02 100644
      for (const fn of this.stopping.splice(0)) fn();
      this.settle();
      this.formatKnown();
-@@ -4342,6 +4383,87 @@ export const key = (
+@@ -4351,6 +4392,87 @@ export const key = (
    `${type}:${channel}:${serviceId}:${form === "raw" ? "*" : audio.id}:${form}:${track}${pin === null ? "" : `@${pin}`}${rung === 0 ? "" : `~${rung}`}${keepsTs ? "!ts" : ""}`;
  const sessions = new Map<string, Session>();
  
@@ -4077,7 +4217,7 @@ index 544d2a99..40fffa02 100644
   * Windows と Mac をスリープさせないかを決める (`power.ts`)
 diff --git a/src/lib/server/quality.test.ts b/src/lib/server/quality.test.ts
 new file mode 100644
-index 00000000..c79c3458
+index 0000000..c79c345
 --- /dev/null
 +++ b/src/lib/server/quality.test.ts
 @@ -0,0 +1,141 @@
@@ -4224,7 +4364,7 @@ index 00000000..c79c3458
 +});
 diff --git a/src/lib/server/quality.ts b/src/lib/server/quality.ts
 new file mode 100644
-index 00000000..04cb4e7a
+index 0000000..04cb4e7
 --- /dev/null
 +++ b/src/lib/server/quality.ts
 @@ -0,0 +1,336 @@
@@ -4565,10 +4705,10 @@ index 00000000..04cb4e7a
 +  }
 +}
 diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
-index 3926838c..89b979f8 100644
+index 08a8460..202cae8 100644
 --- a/src/lib/server/schema.ts
 +++ b/src/lib/server/schema.ts
-@@ -1544,6 +1544,73 @@ export const agentFaults = sqliteTable(
+@@ -1592,6 +1592,73 @@ export const agentFaults = sqliteTable(
    ],
  );
  
@@ -4643,7 +4783,7 @@ index 3926838c..89b979f8 100644
   * **つないだチューナーエージェント** (`agents.ts`。1 台 1 行)。
   *
 diff --git a/src/lib/settings-sections.ts b/src/lib/settings-sections.ts
-index 4043575b..793236b8 100644
+index 4043575..793236b 100644
 --- a/src/lib/settings-sections.ts
 +++ b/src/lib/settings-sections.ts
 @@ -54,6 +54,7 @@ export const SETTINGS_GROUPS = [
@@ -4656,7 +4796,7 @@ index 4043575b..793236b8 100644
  ] as const satisfies readonly {
 diff --git a/src/routes/api/playback/quality/+server.ts b/src/routes/api/playback/quality/+server.ts
 new file mode 100644
-index 00000000..0548d717
+index 0000000..0548d71
 --- /dev/null
 +++ b/src/routes/api/playback/quality/+server.ts
 @@ -0,0 +1,26 @@
@@ -4687,7 +4827,7 @@ index 00000000..0548d717
 +  return new Response(null, { status: kept ? 204 : 400 });
 +}
 diff --git a/src/routes/settings/general/Diagnostics.svelte b/src/routes/settings/general/Diagnostics.svelte
-index 05343a32..de3e89d0 100644
+index 2a9e0f8..48e7b72 100644
 --- a/src/routes/settings/general/Diagnostics.svelte
 +++ b/src/routes/settings/general/Diagnostics.svelte
 @@ -23,6 +23,7 @@
@@ -4849,7 +4989,7 @@ index 05343a32..de3e89d0 100644
  
  <style>
 diff --git a/src/routes/settings/general/diagnostics.server.ts b/src/routes/settings/general/diagnostics.server.ts
-index 5085fd95..f2eed300 100644
+index 5085fd9..f2eed30 100644
 --- a/src/routes/settings/general/diagnostics.server.ts
 +++ b/src/routes/settings/general/diagnostics.server.ts
 @@ -9,6 +9,7 @@ import {
