@@ -488,10 +488,20 @@ index 26e5e0f..60de609 100644
 +  },
 +};
 diff --git a/src/routes/watch/[id]/+page.svelte b/src/routes/watch/[id]/+page.svelte
-index 7fbba80..737b0d4 100644
+index 7fbba80..3a645ec 100644
 --- a/src/routes/watch/[id]/+page.svelte
 +++ b/src/routes/watch/[id]/+page.svelte
-@@ -1095,6 +1095,36 @@
+@@ -2,7 +2,9 @@
+   import { goto } from "$app/navigation";
+   import { resolve } from "$app/paths";
+   import { onMount, untrack } from "svelte";
++  import { fromAction } from "svelte/attachments";
+ 
++  import { submitting } from "#lib/actions.js";
+   import { arming } from "#lib/arming.svelte.js";
+   import { deleteInBackground } from "#lib/background-delete.svelte.js";
+   import { captionWords } from "#lib/caption-words.js";
+@@ -1095,6 +1097,36 @@
        <div class="small muted meta num" data-testid="watch-meta">
          {recordedDuration(rec)}・{size(rec.ts_size)}
        </div>
@@ -516,7 +526,7 @@ index 7fbba80..737b0d4 100644
 +          {data.dropCheck.reason}
 +        </div>
 +      {:else}
-+        <form method="POST" action="?/drops" use:submitting>
++        <form method="POST" action="?/drops" {@attach fromAction(submitting)}>
 +          <input type="hidden" name="id" value={rec.id} />
 +          <button
 +            type="submit"
