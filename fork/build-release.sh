@@ -43,11 +43,21 @@ done
 
 for ARCH in x64 arm64; do
   echo "== darwin-$ARCH の tarball を組む =="
-  gh release download "$UP" -R danything/denpa \
-    -p "denpa-${UP_VER}-darwin-${ARCH}.tar.gz" -D "$OUT/dl" --clobber
+  DL_FILE="$OUT/dl/denpa-${UP_VER}-darwin-${ARCH}.tar.gz"
+  if ! gh release download "$UP" -R danything/denpa \
+      -p "denpa-${UP_VER}-darwin-${ARCH}.tar.gz" -D "$OUT/dl" --clobber; then
+    # 本家のリリースにそのアーキの tarball が無いことがある (v2.81.2 の darwin-arm64)。
+    # 材料 (ffmpeg/font/mpeg2/licenses) だけなら版に依らないので、直前の版の
+    # tarball で代用する (材料の版は材料同士で揃える。本体とエージェントは $UP で組む)
+    PREV="$(gh api "repos/danything/denpa/releases?per_page=10" --jq "[.[].tag_name | select(. != \"$UP\")][0]")"
+    echo "警告: 本家 $UP の darwin-$ARCH tarball が無いので、材料は $PREV のものを使います"
+    gh release download "$PREV" -R danything/denpa \
+      -p "denpa-${PREV#v}-darwin-${ARCH}.tar.gz" -D "$OUT/dl" --clobber
+    DL_FILE="$OUT/dl/denpa-${PREV#v}-darwin-${ARCH}.tar.gz"
+  fi
   rm -rf "$OUT/base-$ARCH"
   mkdir -p "$OUT/base-$ARCH"
-  tar -xzf "$OUT/dl/denpa-${UP_VER}-darwin-${ARCH}.tar.gz" -C "$OUT/base-$ARCH"
+  tar -xzf "$DL_FILE" -C "$OUT/base-$ARCH"
 
   echo "== 本体を実行ファイルにコンパイルする (bun-darwin-$ARCH) =="
   rm -rf "$OUT/compile-$ARCH"
