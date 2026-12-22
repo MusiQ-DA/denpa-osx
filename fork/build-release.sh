@@ -4,13 +4,17 @@
 # 使い方: fork/build-release.sh <フォークの版 (例 v2.76.0-x64.2)> <本家の版 (例 v2.76.0)> <出力先ディレクトリ>
 #
 # - app/ はアーキテクチャに依らない (Dockerfile の app-files 段と同じ中身を、ソースから組んで組み立てる)
-# - bun と ffmpeg だけがアーキに依るので、本家の darwin-x64 / darwin-arm64 の tarball から取る
-# - font/ と mpeg2/ と licenses/ も本家の tarball のものを使う (アーキに依らない)
+# - 本家 v2.81.x から配布形式が変わり、本体は `bun build --compile` の実行ファイル
+#   (app/denpa) になった (旧形式は bun 本体 + server.js)。アーキごとに
+#   本家の .github/compile.sh でコンパイルし直す (--target=bun-darwin-<arch>)
+# - tarball に同梱する app/build は client だけ (サーバ側は実行ファイルに埋め込み)。
+#   app/drizzle はフォークのマイグレーションを含むソース側を使う
+# - ffmpeg と font と mpeg2 と licenses はアーキ別なので本家の tarball から取る
 # - エージェントの arm64 は本家のものを使うが、メニューバーのアプリ (denpa-tray)
 #   だけはこのツリーから組み直して差し替える (更新先がフォーク向けになる。独自拡張7)。
 #   x64 のエージェントとトレイは build-osx-x64.sh が組む (トレイは Swift 版)
 #
-# 要るもの: bun 1.4.5 (Dockerfile の oven/bun と同じ)、gh (本家のリリースの取得)
+# 要るもの: bun (コンパイルにも使う)、gh (本家のリリースの取得)
 set -euo pipefail
 
 REL="${1:?フォークの版を指定してください (例 v2.76.0-x64.2)}"
@@ -19,15 +23,17 @@ OUT="${3:?出力先を指定してください}"
 BUN="${BUN:-bun}"
 REL_VER="${REL#v}"
 UP_VER="${UP#v}"
+COMPILE_SH="$PWD/.github/compile.sh"
 
 # 実行する場所は、組む対象のソースツリーのルート (このリポジトリ、または自動追従での本家のツリー)
-mkdir -p "$OUT/dl" "$OUT/app/src/lib/server"
+mkdir -p "$OUT/dl"
+rm -rf "$OUT/app"
+mkdir -p "$OUT/app/src/lib/server"
 
 echo "== アプリを組む (bun run build) =="
 "$BUN" run build
 
 echo "== app/ を組み立てる (Dockerfile の app-files 段と同じ) =="
-rm -rf "$OUT/app/build" "$OUT/app/drizzle"
 cp -R build "$OUT/app/build"
 cp package.json "$OUT/app/package.json"
 cp -R drizzle "$OUT/app/drizzle"
@@ -43,9 +49,30 @@ for ARCH in x64 arm64; do
   rm -rf "$OUT/base-$ARCH"
   mkdir -p "$OUT/base-$ARCH"
   tar -xzf "$OUT/dl/denpa-${UP_VER}-darwin-${ARCH}.tar.gz" -C "$OUT/base-$ARCH"
-  rm -rf "$OUT/base-$ARCH/app"
-  cp -R "$OUT/app" "$OUT/base-$ARCH/app"
-  (cd "$OUT/base-$ARCH" && tar -czf "../denpa-${REL_VER}-darwin-${ARCH}.tar.gz" app bun ffmpeg font licenses mpeg2)
+
+  echo "== 本体を実行ファイルにコンパイルする (bun-darwin-$ARCH) =="
+  rm -rf "$OUT/compile-$ARCH"
+  cp -R "$OUT/app" "$OUT/compile-$ARCH"
+  (cd "$OUT/compile-$ARCH" && PATH="$(dirname "$(command -v "$BUN")"):$PATH" \
+    sh "$COMPILE_SH" ./server.js denpa "--target=bun-darwin-$ARCH")
+
+  rm -rf "$OUT/stage-server-$ARCH"
+  mkdir -p "$OUT/stage-server-$ARCH/app/build"
+  cp "$OUT/compile-$ARCH/denpa" "$OUT/stage-server-$ARCH/app/denpa"
+  chmod +x "$OUT/stage-server-$ARCH/app/denpa"
+  cp -R "$OUT/app/build/client" "$OUT/stage-server-$ARCH/app/build/client"
+  cp -R "$OUT/app/drizzle" "$OUT/stage-server-$ARCH/app/drizzle"
+  cp -R "$OUT/base-$ARCH/ffmpeg" "$OUT/stage-server-$ARCH/ffmpeg"
+  cp -R "$OUT/base-$ARCH/font" "$OUT/stage-server-$ARCH/font"
+  cp -R "$OUT/base-$ARCH/licenses" "$OUT/stage-server-$ARCH/licenses"
+  cp -R "$OUT/base-$ARCH/mpeg2" "$OUT/stage-server-$ARCH/mpeg2"
+  for f in app/denpa app/build/client/robots.txt font/denpa-font.woff2 font/VERSION mpeg2/decoder.wasm ffmpeg/ffmpeg ffmpeg/ffprobe; do
+    test -f "$OUT/stage-server-$ARCH/$f" || { echo "$f がありません" >&2; exit 1; }
+  done
+  for f in app/denpa ffmpeg/ffmpeg ffmpeg/ffprobe; do
+    test -x "$OUT/stage-server-$ARCH/$f" || { echo "$f が実行できません" >&2; exit 1; }
+  done
+  (cd "$OUT/stage-server-$ARCH" && tar -czf "../denpa-${REL_VER}-darwin-${ARCH}.tar.gz" app ffmpeg font licenses mpeg2)
   (cd "$OUT" && shasum -a 256 "denpa-${REL_VER}-darwin-${ARCH}.tar.gz" > "denpa-${REL_VER}-darwin-${ARCH}.tar.gz.sha256")
 done
 
