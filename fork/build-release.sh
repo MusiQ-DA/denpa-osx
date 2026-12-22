@@ -23,7 +23,6 @@ OUT="${3:?出力先を指定してください}"
 BUN="${BUN:-bun}"
 REL_VER="${REL#v}"
 UP_VER="${UP#v}"
-COMPILE_SH="$PWD/.github/compile.sh"
 
 # 実行する場所は、組む対象のソースツリーのルート (このリポジトリ、または自動追従での本家のツリー)
 mkdir -p "$OUT/dl"
@@ -53,8 +52,12 @@ for ARCH in x64 arm64; do
   echo "== 本体を実行ファイルにコンパイルする (bun-darwin-$ARCH) =="
   rm -rf "$OUT/compile-$ARCH"
   cp -R "$OUT/app" "$OUT/compile-$ARCH"
-  (cd "$OUT/compile-$ARCH" && PATH="$(dirname "$(command -v "$BUN")"):$PATH" \
-    sh "$COMPILE_SH" ./server.js denpa "--target=bun-darwin-$ARCH")
+  # 本家の .github/compile.sh と同じ2手順。compile.sh の sed は GNU sed 前提で
+  # macOS の BSD sed では動かないので、ここでは perl で同じ書き換えをする
+  (cd "$OUT/compile-$ARCH" \
+    && perl -pi -e 's|^export const dir = .*|export const dir = dirname(process.execPath) + "/build";|' build/adapter-bun.js \
+    && grep -qF 'dirname(process.execPath)' build/adapter-bun.js \
+    && "$BUN" build --compile --trim "--target=bun-darwin-$ARCH" --outfile denpa ./server.js)
 
   rm -rf "$OUT/stage-server-$ARCH"
   mkdir -p "$OUT/stage-server-$ARCH/app/build"
