@@ -46,7 +46,7 @@ jobs:
   follow:
     needs: check
     if: needs.check.outputs.needed == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: フォークを取り出す
         uses: actions/checkout@v4
