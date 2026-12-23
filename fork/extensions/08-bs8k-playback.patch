@@ -1,5 +1,5 @@
 diff --git a/src/lib/hevc-4k.test.ts b/src/lib/hevc-4k.test.ts
-index ef041b2c..06c6a4fd 100644
+index ef041b2..06c6a4f 100644
 --- a/src/lib/hevc-4k.test.ts
 +++ b/src/lib/hevc-4k.test.ts
 @@ -1,8 +1,15 @@
@@ -57,7 +57,7 @@ index ef041b2c..06c6a4fd 100644
 +  });
  });
 diff --git a/src/lib/hevc-4k.ts b/src/lib/hevc-4k.ts
-index 415206b4..f19356a7 100644
+index 415206b..f19356a 100644
 --- a/src/lib/hevc-4k.ts
 +++ b/src/lib/hevc-4k.ts
 @@ -1,16 +1,27 @@
@@ -164,7 +164,7 @@ index 415206b4..f19356a7 100644
      return info.supported;
    } catch {
 diff --git a/src/lib/live.ts b/src/lib/live.ts
-index 70614675..9c9f2d3c 100644
+index cbf1fea..b194fd7 100644
 --- a/src/lib/live.ts
 +++ b/src/lib/live.ts
 @@ -61,22 +61,36 @@ export const LIVE_CODECS: { id: LiveCodec; label: string }[] = [
@@ -207,7 +207,7 @@ index 70614675..9c9f2d3c 100644
   * **MSE に渡す型。MP4 の `Opus` は、小文字の `opus` を受け取れる端末では小文字にする。**
   * Android の Chrome 133 は `Opus` を `isTypeSupported` で受け取ると答えるのに、流すと
 diff --git a/src/lib/mp4/mmt.test.ts b/src/lib/mp4/mmt.test.ts
-index 0b079350..c2ddb6b8 100644
+index 0b07935..c2ddb6b 100644
 --- a/src/lib/mp4/mmt.test.ts
 +++ b/src/lib/mp4/mmt.test.ts
 @@ -247,6 +247,81 @@ describe("MmtFmp4 (ffmpeg の HEVC と AAC)", () => {
@@ -293,10 +293,10 @@ index 0b079350..c2ddb6b8 100644
      const tracks = readInit(segments[0]!.data);
      const samples = segments
 diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
-index 0f0778c0..5838edb6 100644
+index 2b81a04..51f7a49 100644
 --- a/src/lib/player/core-recording.svelte.ts
 +++ b/src/lib/player/core-recording.svelte.ts
-@@ -283,6 +283,8 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+@@ -287,6 +287,8 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
     * `decodingInfo` に放送の値を渡して決める (`#lib/hevc-4k.ts`。ライブの 4K の局と同じ)。4K の局の録画を開いたときに調べる
     */
    let broadcastHevc = false;
@@ -305,16 +305,16 @@ index 0f0778c0..5838edb6 100644
    /** MPEG-2 を描いている途中で打ち切ったか。**選び直すまで MPEG-2 にしない** (`canvasFallBack`) */
    let rawGaveUp = $state(false);
    /** この端末で描ける形式 (`raw/support.ts`)。調べるまで null */
-@@ -788,7 +790,7 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+@@ -799,7 +801,7 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
      return {
        play: (type) => document.createElement("video").canPlayType(type) !== "",
        mse: (type) =>
--        type === BROADCAST_HEVC
-+        type === BROADCAST_HEVC || type === broadcastType
-           ? broadcastHevc
-           : (pickMediaSource()?.Source.isTypeSupported(type) ?? false),
+-        type === BROADCAST_HEVC ? broadcastHevc : msePlayable(type),
++        type === BROADCAST_HEVC || type === broadcastType ? broadcastHevc : msePlayable(type),
        mpeg2: rawCapable && !rawGaveUp,
-@@ -818,8 +820,17 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+     };
+   }
+@@ -829,8 +831,17 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
        if (got?.offers.some((offer) => offer.way === "raw") === true)
          rawCapable = rawUnsupported() === null;
        if (got?.broadcast === "hevc") {
@@ -333,10 +333,10 @@ index 0f0778c0..5838edb6 100644
        }
        /*
 diff --git a/src/lib/player/core.svelte.ts b/src/lib/player/core.svelte.ts
-index 0873978a..52ad84fd 100644
+index 81dffe2..463fdcc 100644
 --- a/src/lib/player/core.svelte.ts
 +++ b/src/lib/player/core.svelte.ts
-@@ -2153,17 +2153,20 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2171,17 +2171,20 @@ export function playbackCore(options: PlaybackCoreOptions) {
     */
    let broadcastHevc: boolean | undefined;
  
@@ -362,7 +362,7 @@ index 0873978a..52ad84fd 100644
        broadcastHevc = playable;
        if (!playable && codec === "hevc" && !hevcGaveUp) giveUpCodec("hevc");
      });
-@@ -3074,7 +3077,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -3094,7 +3097,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
          if (notice.codec !== "audio") codec = notice.codec;
          tuned = { ...tuned, codec, raw: false };
        }
@@ -371,7 +371,7 @@ index 0873978a..52ad84fd 100644
      } else if (
        notice.broadcast === "hevc" &&
        chase !== null &&
-@@ -3090,7 +3093,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -3110,7 +3113,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
          rawChosen = false;
          if (notice.codec !== "audio") codec = notice.codec;
        }
@@ -381,10 +381,10 @@ index 0873978a..52ad84fd 100644
      const step = servedStep(notice);
      // 映像の無い局の音声だけは、混んでいて下げられなかったのではない
 diff --git a/src/lib/server/live.test.ts b/src/lib/server/live.test.ts
-index e98fa384..17dec6fa 100644
+index 6dba345..1cc7538 100644
 --- a/src/lib/server/live.test.ts
 +++ b/src/lib/server/live.test.ts
-@@ -1638,6 +1638,19 @@ describe("4K の局のライブ", () => {
+@@ -1666,6 +1666,19 @@ describe("4K の局のライブ", () => {
      // TS の局の H.265 (GPU でエンコードしたもの) は今までどおり
      expect(codecsFor("hevc")).toContain("hvc1.1.6.L123");
    });
@@ -405,7 +405,7 @@ index e98fa384..17dec6fa 100644
  
  /**
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index 40fffa02..80534016 100644
+index 5d420b9..27431ea 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
 @@ -56,6 +56,7 @@ import {
@@ -425,7 +425,7 @@ index 40fffa02..80534016 100644
  import { KeyGate } from "#lib/ts/key-gate.js";
  import { MkvSplitter } from "#lib/ts/mkv.js";
  import { BUSY, NO_FORMAT } from "#lib/ts/playback.js";
-@@ -2243,6 +2244,13 @@ class Session {
+@@ -2252,6 +2253,13 @@ class Session {
     */
    hevcVideo = false;
  
@@ -439,7 +439,7 @@ index 40fffa02..80534016 100644
    /**
     * 映像のある局 (と録画) か。false なら音声だけ (`AUDIO_FORM`) で送っていて、`tuned` に `video: false` を付ける
     * (画面は段を動かさない)。作ったところ (`begin`・`openChase`) が決める
-@@ -2660,7 +2668,11 @@ class Session {
+@@ -2669,7 +2677,11 @@ class Session {
            : (this.channel.split("@")[0] ?? this.channel),
        // 受けた局はライブの答えだけに載せる (追っかけには付けない)
        ...(this.source === undefined ? { serviceId: this.serviceId } : {}),
@@ -452,7 +452,7 @@ index 40fffa02..80534016 100644
        codec: this.codec,
        raw: this.raw,
        rung: this.rung,
-@@ -3653,6 +3665,27 @@ class Session {
+@@ -3662,6 +3674,27 @@ class Session {
      }
    }
  
@@ -480,7 +480,7 @@ index 40fffa02..80534016 100644
    /**
     * fMP4 の init か media を 1 つ配る (`drain` が ffmpeg の出力を割ったもの、`runMmt` が詰め替えたもの)。
     * `current` はいまの ffmpeg (詰め替えはいつも) が出したものか。違えば開くまでの内訳と速さに数えない
-@@ -3664,6 +3697,8 @@ class Session {
+@@ -3673,6 +3706,8 @@ class Session {
          this.length.init(segment.data);
          this.opening.init ??= this.since();
        }
@@ -489,7 +489,7 @@ index 40fffa02..80534016 100644
        for (const viewer of this.viewers)
          this.hand(viewer, CHANNEL.videoInit, segment.data);
        return;
-@@ -6011,7 +6046,7 @@ export function attend(connection: Connection): void {
+@@ -6081,7 +6116,7 @@ export function attend(connection: Connection): void {
              channelType,
              channel,
              serviceId,
@@ -499,7 +499,7 @@ index 40fffa02..80534016 100644
              raw,
              rung,
 diff --git a/src/lib/server/mmts.test.ts b/src/lib/server/mmts.test.ts
-index 62270487..00fc062d 100644
+index 6227048..00fc062 100644
 --- a/src/lib/server/mmts.test.ts
 +++ b/src/lib/server/mmts.test.ts
 @@ -74,6 +74,16 @@ describe("4K の局の録画", () => {
@@ -520,7 +520,7 @@ index 62270487..00fc062d 100644
      const path = record("head.mmts", 20);
      const file = await probe(path);
 diff --git a/src/lib/server/mmts.ts b/src/lib/server/mmts.ts
-index 134bec16..2e6f7571 100644
+index 134bec1..2e6f757 100644
 --- a/src/lib/server/mmts.ts
 +++ b/src/lib/server/mmts.ts
 @@ -22,6 +22,7 @@ import { ttmlPages } from "@danything/arib/ttml";
@@ -586,7 +586,7 @@ index 134bec16..2e6f7571 100644
    }
    keepNewest(probed, path, { key, file }, PROBED_MOST);
 diff --git a/src/lib/server/playback.test.ts b/src/lib/server/playback.test.ts
-index 65462c16..46f81763 100644
+index 675ddd3..4adad55 100644
 --- a/src/lib/server/playback.test.ts
 +++ b/src/lib/server/playback.test.ts
 @@ -385,7 +385,9 @@ describe("何を出せるか (playbackPlan)", () => {
@@ -601,10 +601,10 @@ index 65462c16..46f81763 100644
        { codec: "av1", way: "stream", codecs: "av01.0.08M.08,Opus" },
      ]);
 diff --git a/src/lib/server/playback.ts b/src/lib/server/playback.ts
-index 22b9ad55..186564c3 100644
+index bba484c..c5fb2b0 100644
 --- a/src/lib/server/playback.ts
 +++ b/src/lib/server/playback.ts
-@@ -541,7 +541,9 @@ export async function playbackPlan(
+@@ -542,7 +542,9 @@ export async function playbackPlan(
      offers.push({
        codec: "hevc",
        way: "stream",
