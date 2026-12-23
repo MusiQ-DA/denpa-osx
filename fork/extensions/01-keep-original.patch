@@ -16,28 +16,28 @@ index f3b8ee1..ee39a11 100644
  ## GPU でエンコードする (VA-API)
  
  **GPU が見えれば、起動時に自分で見つけて使います。** コンテナに `/dev/dri` を渡してあれば、
-diff --git a/drizzle/0062_furry_skullbuster.sql b/drizzle/0062_furry_skullbuster.sql
+diff --git a/drizzle/0063_furry_skullbuster.sql b/drizzle/0063_furry_skullbuster.sql
 new file mode 100644
 index 0000000..b036da6
 --- /dev/null
-+++ b/drizzle/0062_furry_skullbuster.sql
++++ b/drizzle/0063_furry_skullbuster.sql
 @@ -0,0 +1,4 @@
 +ALTER TABLE `recordings` ADD `keep_original` integer;--> statement-breakpoint
 +ALTER TABLE `recordings` ADD `drop_stats` text;--> statement-breakpoint
 +ALTER TABLE `reservations` ADD `keep_original` integer;--> statement-breakpoint
 +ALTER TABLE `rules` ADD `keep_original` integer;
 \ No newline at end of file
-diff --git a/drizzle/meta/0062_snapshot.json b/drizzle/meta/0062_snapshot.json
+diff --git a/drizzle/meta/0063_snapshot.json b/drizzle/meta/0063_snapshot.json
 new file mode 100644
-index 0000000..a7f04be
+index 0000000..f34c407
 --- /dev/null
-+++ b/drizzle/meta/0062_snapshot.json
-@@ -0,0 +1,3427 @@
++++ b/drizzle/meta/0063_snapshot.json
+@@ -0,0 +1,3406 @@
 +{
 +  "version": "6",
 +  "dialect": "sqlite",
 +  "id": "4e1ede0b-e8cd-4cd8-9215-48413ceefff7",
-+  "prevId": "86e37e1f-7860-4452-975c-65d3ab683bbc",
++  "prevId": "f49779c8-7e91-415f-aea6-c39cdd1cfda6",
 +  "tables": {
 +    "agent_channels": {
 +      "name": "agent_channels",
@@ -1535,27 +1535,6 @@ index 0000000..a7f04be
 +          "type": "integer",
 +          "primaryKey": false,
 +          "notNull": true,
-+          "autoincrement": false
-+        },
-+        "official": {
-+          "name": "official",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": true,
-+          "autoincrement": false
-+        },
-+        "official_from": {
-+          "name": "official_from",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "official_to": {
-+          "name": "official_to",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
 +          "autoincrement": false
 +        },
 +        "kakolog": {
@@ -3462,19 +3441,19 @@ index 0000000..a7f04be
 +}
 \ No newline at end of file
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index 7cb4951..fd0ebed 100644
+index 2d5500f..d565a1a 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -435,6 +435,13 @@
-       "when": 1797651563511,
-       "tag": "0061_jikkyo-saves",
+@@ -442,6 +442,13 @@
+       "when": 1798017787601,
+       "tag": "0062_jikkyo-no-official",
        "breakpoints": true
 +    },
 +    {
-+      "idx": 62,
++      "idx": 63,
 +      "version": "6",
 +      "when": 1797042405810,
-+      "tag": "0062_furry_skullbuster",
++      "tag": "0063_furry_skullbuster",
 +      "breakpoints": true
      }
    ]
@@ -3748,7 +3727,7 @@ index b80e208..e8e010e 100644
                  ? {
                      state: "canceled" as const,
 diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
-index 3337da3..08a8460 100644
+index 5972a1d..1ead456 100644
 --- a/src/lib/server/schema.ts
 +++ b/src/lib/server/schema.ts
 @@ -20,6 +20,7 @@ import { HW_CODECS } from "../hw";
