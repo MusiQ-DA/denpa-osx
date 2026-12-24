@@ -108,8 +108,14 @@ genkan_installed() { docker network inspect genkan >/dev/null 2>&1; }
 genkan_running() {
   genkan_installed && grep -q caddy-docker-proxy <<<"$(docker ps --filter network=genkan --format '{{.Image}}')"
 }
-# そのポートで誰かが待ち受けているか。bash の /dev/tcp で繋いでみる (ss / lsof の違いを気にしない)
-port_used() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# そのポートで誰かが待ち受けているか (Linux だけ)。**どのアドレスの待ち受けも数える。** genkan は全部のアドレス (0.0.0.0) で
+# 待ち受けるので、LAN のアドレスだけで待ち受けているものがあっても入れられない。127.0.0.1 に繋いでみるだけでは見落とす。
+# /proc/net/tcp の列は 2 つ目が「アドレス:ポート」(16 進)、4 つ目が状態 (0A が待ち受け)
+port_used() {
+  awk -v port="$(printf ':%04X' "$1")" \
+    '$4 == "0A" && substr($2, length($2) - 4) == port { used = 1 } END { exit !used }' \
+    < <(cat /proc/net/tcp /proc/net/tcp6 2>/dev/null)
+}
 
 # genkan を使えるようにする。使えれば 0。**80 か 443 が埋まっていれば入れない** (誰かのものを奪わない)
 ensure_genkan() {
@@ -118,10 +124,13 @@ ensure_genkan() {
     say "genkan は入っていますが止まっています (起動すれば http://denpa.localhost で開けます)"
     return 1
   fi
-  if port_used 80 || port_used 443; then
-    say "80 か 443 が使われているので genkan は入れません (ポート 3000 で開きます)"
-    return 1
-  fi
+  local port
+  for port in 80 443; do
+    if port_used "$port"; then
+      say "ポート $port が使われているので genkan は入れません (ポート 3000 で開きます。使っているものは sudo ss -ltnp で分かります)"
+      return 1
+    fi
+  done
   if ! command -v git >/dev/null 2>&1; then
     say "git が無いので genkan は入れません (ポート 3000 で開きます)"
     return 1
@@ -135,6 +144,10 @@ ensure_genkan() {
       genkan_running
       return
     fi
+    # **途中まで作られたコンテナとネットワークを消してから試し直す。** ポートを取れずに失敗したコンテナをそのまま起動すると、
+    # 起動したことになるのに 80 番で待ち受けない (CI で実際に起きた)。ここに来るのは genkan ネットワークが無かったときだけなので、
+    # 消えるのはいま作ったもの。ボリュームは残る
+    (cd "$HOME/genkan" 2>/dev/null && docker compose down --remove-orphans) || true
     if [ "$try" -lt 3 ]; then
       say "genkan を入れられませんでした。$((try * 10)) 秒後に試し直します"
       sleep $((try * 10))
