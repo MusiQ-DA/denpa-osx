@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 実行ファイル 1 個で配るので、Info.plist はリンカで埋め込む (Package.swift)。
+     別の機械の denpa (--remote) は LAN の http で呼ぶため、ローカルネットワークへの
+     平文の接続だけを許す。同じ機械 (127.0.0.1) はもともと例外 -->
+<plist version="1.0">
+<dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>別の機械で動く denpa の様子を見るために使います</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+</dict>
+</plist>
