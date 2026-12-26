@@ -1,5 +1,5 @@
 diff --git a/docs/encode.md b/docs/encode.md
-index 0dfe12a..a9000cc 100644
+index 93c74f4..1b33ba6 100644
 --- a/docs/encode.md
 +++ b/docs/encode.md
 @@ -20,6 +20,13 @@ CM のチャプターも字幕トラックも付きません (どちらもエン
@@ -16,28 +16,28 @@ index 0dfe12a..a9000cc 100644
  ## GPU でエンコードする (VA-API)
  
  **GPU が見えれば、起動時に自分で見つけて使います。** コンテナに `/dev/dri` を渡してあれば、
-diff --git a/drizzle/0064_furry_skullbuster.sql b/drizzle/0064_furry_skullbuster.sql
+diff --git a/drizzle/0065_furry_skullbuster.sql b/drizzle/0065_furry_skullbuster.sql
 new file mode 100644
 index 0000000..b036da6
 --- /dev/null
-+++ b/drizzle/0064_furry_skullbuster.sql
++++ b/drizzle/0065_furry_skullbuster.sql
 @@ -0,0 +1,4 @@
 +ALTER TABLE `recordings` ADD `keep_original` integer;--> statement-breakpoint
 +ALTER TABLE `recordings` ADD `drop_stats` text;--> statement-breakpoint
 +ALTER TABLE `reservations` ADD `keep_original` integer;--> statement-breakpoint
 +ALTER TABLE `rules` ADD `keep_original` integer;
 \ No newline at end of file
-diff --git a/drizzle/meta/0064_snapshot.json b/drizzle/meta/0064_snapshot.json
+diff --git a/drizzle/meta/0065_snapshot.json b/drizzle/meta/0065_snapshot.json
 new file mode 100644
-index 0000000..e7e4d29
+index 0000000..44b308e
 --- /dev/null
-+++ b/drizzle/meta/0064_snapshot.json
-@@ -0,0 +1,3413 @@
++++ b/drizzle/meta/0065_snapshot.json
+@@ -0,0 +1,3473 @@
 +{
 +  "version": "6",
 +  "dialect": "sqlite",
-+  "id": "67297e3e-3107-4152-93ec-f89325e98590",
-+  "prevId": "8f62eaf4-db3a-4d16-9d99-39194030bf45",
++  "id": "ac4ef480-8fde-4c7e-85e5-90f7970dd044",
++  "prevId": "d2424231-b2ef-455a-9031-9b7cc2b24620",
 +  "tables": {
 +    "agent_channels": {
 +      "name": "agent_channels",
@@ -1470,6 +1470,66 @@ index 0000000..e7e4d29
 +          "isUnique": true
 +        }
 +      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
++    },
++    "generated_captions": {
++      "name": "generated_captions",
++      "columns": {
++        "recording_id": {
++          "name": "recording_id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "state": {
++          "name": "state",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "lines": {
++          "name": "lines",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "error": {
++          "name": "error",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "attempts": {
++          "name": "attempts",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": 0
++        },
++        "retry_at": {
++          "name": "retry_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "updated_at": {
++          "name": "updated_at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        }
++      },
++      "indexes": {},
 +      "foreignKeys": {},
 +      "compositePrimaryKeys": {},
 +      "uniqueConstraints": {},
@@ -3448,19 +3508,19 @@ index 0000000..e7e4d29
 +}
 \ No newline at end of file
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index 929e55a..e3db820 100644
+index 6f3d473..ee4e2a3 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -449,6 +449,13 @@
-       "when": 1798199743130,
-       "tag": "0063_recording-drops",
+@@ -456,6 +456,13 @@
+       "when": 1798259339739,
+       "tag": "0064_generated-captions",
        "breakpoints": true
 +    },
 +    {
-+      "idx": 64,
++      "idx": 65,
 +      "version": "6",
 +      "when": 1797042405810,
-+      "tag": "0064_furry_skullbuster",
++      "tag": "0065_furry_skullbuster",
 +      "breakpoints": true
      }
    ]
@@ -3513,7 +3573,7 @@ index 148f79d..17dae27 100644
 +  }
 +</style>
 diff --git a/src/lib/server/encoder.ts b/src/lib/server/encoder.ts
-index 4174130..19add65 100644
+index b556cd1..7f041c8 100644
 --- a/src/lib/server/encoder.ts
 +++ b/src/lib/server/encoder.ts
 @@ -182,6 +182,17 @@ import { notify } from "./webhook";
@@ -3534,7 +3594,7 @@ index 4174130..19add65 100644
  export function deinterlace(smooth: boolean): string {
    return smooth
      ? "bwdif=deint=interlaced"
-@@ -1958,10 +1969,9 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+@@ -1972,10 +1983,9 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
        );
        return;
      } else {
@@ -3546,15 +3606,15 @@ index 4174130..19add65 100644
          // 元の TS を残す設定なら、残すのは復号できたほうだけにする。
          // 掛かったままの TS を取っておいても、あとから復号できる保証は無い
          renameSync(target, input);
-@@ -2919,7 +2929,7 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+@@ -2937,7 +2947,7 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+   };
    // 落ちたコーデックがあれば元の TS は消さない (再エンコードすれば全部作り直せるように)。
    // 取り込んだ TS はユーザーのファイルなので、設定に関係なく消さない (`source.ownsTs`)
-   const keep =
--    settings().keepOriginal || failure !== null || !ownsTs(recording);
-+    keepOriginalOf(recording) || failure !== null || !ownsTs(recording);
-   if (!keep) removeIfExists(recording.ts_path);
-   orm()
-     .update(recordings)
+-  let keep = settings().keepOriginal || failure !== null || !ownsTs(recording);
++  let keep = keepOriginalOf(recording) || failure !== null || !ownsTs(recording);
+   if (!keep) {
+     // 消せなくても (Windows でほかの処理が開いている)、エンコードしたものは行に書く。元の TS は行ごと残す
+     try {
 diff --git a/src/lib/server/reservations.ts b/src/lib/server/reservations.ts
 index db2c72b..96aabbb 100644
 --- a/src/lib/server/reservations.ts
@@ -3734,7 +3794,7 @@ index 27b7f6f..1698725 100644
                  ? {
                      state: "canceled" as const,
 diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
-index 65c99a5..3c96504 100644
+index 67127c3..20752c9 100644
 --- a/src/lib/server/schema.ts
 +++ b/src/lib/server/schema.ts
 @@ -20,6 +20,7 @@ import { HW_CODECS } from "../hw";
@@ -3745,7 +3805,7 @@ index 65c99a5..3c96504 100644
    hasVideo,
    type ReservationState,
    type Transport,
-@@ -119,6 +120,17 @@ const dropPlaces = (value: unknown): number[] | null =>
+@@ -121,6 +122,17 @@ const dropPlaces = (value: unknown): number[] | null =>
    Array.isArray(value) && value.every((at) => Number.isFinite(at))
      ? (value as number[])
      : null;
@@ -3763,7 +3823,7 @@ index 65c99a5..3c96504 100644
  /** {見出し: 本文}。それ以外の形式なら無し */
  const record = (value: unknown): Record<string, string> | null =>
    typeof value === "object" && value !== null && !Array.isArray(value)
-@@ -568,6 +580,11 @@ export const rules = sqliteTable("rules", {
+@@ -570,6 +582,11 @@ export const rules = sqliteTable("rules", {
    skip_earlier: flag("skip_earlier")
      .notNull()
      .default(sql`0`),
@@ -3775,7 +3835,7 @@ index 65c99a5..3c96504 100644
    created_at: integer("created_at").notNull(),
    /**
     * **人がこのルールを最後に保存した時刻** (作る・直す。`rule-actions.ts`)。人の取り消し・手動予約 (`reservations.decided_at`)
-@@ -649,12 +666,18 @@ export const reservations = sqliteTable(
+@@ -651,12 +668,18 @@ export const reservations = sqliteTable(
        .default(sql`0`),
      /**
       * 「エンコードするか否か」は予約した時点の設定を写す (recorder が読む)。録り終えたときの設定が「エンコードしない」なら、
@@ -3796,7 +3856,7 @@ index 65c99a5..3c96504 100644
      /**
       * missed = 始まらないまま放送が終わったもの (アプリが止まっていた等)。
       * skipped = **録らないと決めたもの** (コピー禁止の番組。`scheduler.resolveConflicts`)。
-@@ -754,6 +777,17 @@ export const recordings = sqliteTable(
+@@ -756,6 +779,17 @@ export const recordings = sqliteTable(
       */
      imported_ts: text("imported_ts"),
      ts_size: integer("ts_size").notNull().default(0),
@@ -3815,10 +3875,10 @@ index 65c99a5..3c96504 100644
       * **エンコードしない録画と映像の無い録画を、保存先に置くのを待っている** (`recorder.placeRecorded`)。録り終えたとき、
       * 非同期のコピーを始める前に立て、置き終えたら下ろす。保存先に繋がらない間は元の TS を `RAW_DIR` に残したまま待ち、
 diff --git a/src/lib/server/search.ts b/src/lib/server/search.ts
-index d6248bd..c4f7e52 100644
+index 00bc609..a73507f 100644
 --- a/src/lib/server/search.ts
 +++ b/src/lib/server/search.ts
-@@ -223,6 +223,7 @@ export function searchPrograms(q: string, options: SearchOptions) {
+@@ -226,6 +226,7 @@ export function searchPrograms(q: string, options: SearchOptions) {
      time_from: null,
      time_to: null,
      weekdays: null,
@@ -3852,7 +3912,7 @@ index f29eda7..aaa336b 100644
    /** 映像があるはずだった長さ。番組の時刻のうち、録り始めてから録り終えるまで */
    span: number;
 diff --git a/src/routes/search/RuleDraft.svelte b/src/routes/search/RuleDraft.svelte
-index a33025a..b46e3a8 100644
+index 57871de..55f20a1 100644
 --- a/src/routes/search/RuleDraft.svelte
 +++ b/src/routes/search/RuleDraft.svelte
 @@ -116,6 +116,8 @@
@@ -3883,7 +3943,7 @@ index a33025a..b46e3a8 100644
      out.set("priority", String(priority));
      if (draft.editing !== null) out.set("edit", String(draft.editing.id));
      for (const id of ids) out.append("ids", String(id));
-@@ -481,6 +488,19 @@
+@@ -499,6 +506,19 @@
            data-testid="rule-skip-earlier"
          />
        </label>

@@ -33,10 +33,10 @@ index c35ac4c..85612b8 100644
          "    Write-Host $_ -ForegroundColor Red\n" +
          "    Read-Host '更新できませんでした。Enter で閉じます'\n" +
 diff --git a/tray/mac/Sources/DenpaTrayCore/Health.swift b/tray/mac/Sources/DenpaTrayCore/Health.swift
-index 2955abb..cc4b53e 100644
+index 245400a..5e2d354 100644
 --- a/tray/mac/Sources/DenpaTrayCore/Health.swift
 +++ b/tray/mac/Sources/DenpaTrayCore/Health.swift
-@@ -70,11 +70,12 @@ public enum Installer {
+@@ -70,13 +70,14 @@ public enum Installer {
      /// 更新に流すシェルスクリプト (Terminal で開く .command)。入れたときと同じ install.sh の 1 行 (docs/install-mac.md)。
      /// sudo のパスワードを聞き、録画を待つ間の表示と結果を Terminal に出す。ブラウザは開かない。
      /// 読み込まれたら自分を消す。失敗したら Enter を押すまで閉じない
@@ -45,13 +45,15 @@ index 2955abb..cc4b53e 100644
          #!/bin/bash
          # denpa-tray が書いた (denpa を更新するために Terminal で開く)
          rm -f "$0"
+         # install.sh を取得できなかったときも、失敗にする (sudo bash は空の入力を成功で終える)
+         set -o pipefail
 -        curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open || {
 +        curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open || {
            echo
            read -r -p '更新できませんでした。Enter で閉じます'
          }
 diff --git a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
-index 2eabe1e..c6dbf32 100644
+index 1397e8d..8de7699 100644
 --- a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
 +++ b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
 @@ -71,7 +71,7 @@ final class HealthTests: XCTestCase {
@@ -61,5 +63,5 @@ index 2eabe1e..c6dbf32 100644
 -            "curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open"
 +            "curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open"
          ))
-     }
- 
+         // install.sh を取得できなければ sudo bash は空の入力で成功するので、curl の失敗を全体の失敗にする
+         XCTAssertTrue(Installer.command.contains("\nset -o pipefail\ncurl "))
