@@ -1,8 +1,8 @@
 diff --git a/src/lib/hevc-4k.test.ts b/src/lib/hevc-4k.test.ts
-index 06c6a4fd..d585c6ba 100644
+index ca71ef0..49bb086 100644
 --- a/src/lib/hevc-4k.test.ts
 +++ b/src/lib/hevc-4k.test.ts
-@@ -66,7 +66,7 @@ describe("4K の HEVC を再生できるか", () => {
+@@ -73,7 +73,7 @@ describe("4K の HEVC を再生できるか", () => {
        {
          type: "media-source",
          video: {
@@ -11,7 +11,7 @@ index 06c6a4fd..d585c6ba 100644
            width: 7680,
            height: 4320,
            framerate: 60000 / 1001,
-@@ -83,4 +83,25 @@ describe("4K の HEVC を再生できるか", () => {
+@@ -90,4 +90,25 @@ describe("4K の HEVC を再生できるか", () => {
        height: 4320,
      });
    });
@@ -38,22 +38,28 @@ index 06c6a4fd..d585c6ba 100644
 +  });
  });
 diff --git a/src/lib/hevc-4k.ts b/src/lib/hevc-4k.ts
-index f19356a7..3ab1beb5 100644
+index 740c4bc..00639a9 100644
 --- a/src/lib/hevc-4k.ts
 +++ b/src/lib/hevc-4k.ts
-@@ -20,9 +20,9 @@ export interface BroadcastHevcVideo {
-   colorGamut: "rec2020";
+@@ -11,7 +11,7 @@ import { BROADCAST_HEVC } from "./live";
+ 
+ /**
+  * 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」)。
+- * `contentType` は `BROADCAST_HEVC` から音声を除いた型。`decodingInfo` の `video` に渡せるコーデックは 1 つだけで
++ * `contentType` は `videoType(BROADCAST_HEVC)` (音声を除いた型)。`decodingInfo` の `video` に渡せるコーデックは 1 つだけで
+  * (Media Capabilities の仕様)、音声も入れると Chrome はデコードできる端末でも `supported: false` を返す
+  */
+ /** `decodingInfo` に渡す放送の映像の値 */
+@@ -26,7 +26,7 @@ export interface BroadcastHevcVideo {
  }
  
--/** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」) */
-+/** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」)。型は映像だけのもの (`videoType`) */
  export const BROADCAST_HEVC_VIDEO: BroadcastHevcVideo = {
--  contentType: BROADCAST_HEVC,
+-  contentType: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
 +  contentType: videoType(BROADCAST_HEVC),
    width: 3840,
    height: 2160,
    framerate: 60000 / 1001,
-@@ -42,7 +42,7 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
+@@ -46,7 +46,7 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
    const level = /hvc1\.\d+(?:\.\d+)?\.[LH](\d+)/.exec(codecs)?.[1];
    if (level !== undefined && Number(level) >= 183)
      return {
@@ -62,7 +68,7 @@ index f19356a7..3ab1beb5 100644
        width: 7680,
        height: 4320,
        framerate: 60000 / 1001,
-@@ -51,7 +51,24 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
+@@ -55,7 +55,24 @@ export function broadcastHevcVideo(codecs: string): BroadcastHevcVideo {
        transferFunction: "hlg",
        colorGamut: "rec2020",
      };
