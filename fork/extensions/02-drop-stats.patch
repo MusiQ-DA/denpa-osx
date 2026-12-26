@@ -1,5 +1,5 @@
 diff --git a/docs/screens.md b/docs/screens.md
-index 9a10d7f..969a2d3 100644
+index 9a10d7f..36d905b 100644
 --- a/docs/screens.md
 +++ b/docs/screens.md
 @@ -328,7 +328,8 @@ denpa とエージェントは同じバージョンで使うもので、違っ
@@ -7,32 +7,16 @@ index 9a10d7f..969a2d3 100644
      端末の localStorage に新しいほうから 40 件まで覚え、サーバには送りません。同じ判断が続く間 (サーバのエンコードが追いつかない間など) は 1 分に 1 件です
    - チューナー: チューナーごとの使っている用途・受信の状態・C/N・強度と、エージェントが知らせた機材の異常 (新しいほうから 20 件)。
 -    ドロップと連続性の誤りは入りません。録画のドロップは番組の詳細に出て、チャンネルの受信品質は「測定」で測れます
-+    ドロップと連続性の誤りは録画中に数えて録画の行に残します (フォークの独自拡張。`server/ts-drops.ts`)。
++    ドロップと連続性の誤りは録画中に数えて録画の行に残します (本家の `drop_places`。フォークの後追い検査でも集計を数えられます。`server/ts-drops.ts`)。
 +    Issue の欄に入れるのは録画の分だけで、ライブの受信は数えていません。録画のドロップは番組の詳細にも出て、チャンネルの受信品質は「測定」で測れます
  - 伏せるのは B-CAS カードの番号・アクセストークン・パスワードや秘密の値 (OIDC のクライアントシークレットなど)・Webhook の URL・緊急地震速報を受ける URL の秘密 (`/api/eew/` のあと)・Cookie と Authorization・
    IP アドレス・ホスト名・メールアドレス・ホームフォルダのユーザー名です。`[カード番号]` `[IP]` `[ホスト名]` のように、何を伏せたかは残します
  - 番組名・局名・ファイル名は伏せません (どこで起きたかを確かめるのに要ります)
 diff --git a/src/lib/server/recorder.ts b/src/lib/server/recorder.ts
-index 32051b1..e38ffef 100644
+index 32051b1..6f97cb2 100644
 --- a/src/lib/server/recorder.ts
 +++ b/src/lib/server/recorder.ts
-@@ -11,6 +11,7 @@ import { RECORDED_EXT } from "#lib/source.js";
- import { TsHead } from "#lib/ts/ts-head.js";
- 
- import { time as clockOf } from "../format";
-+import type { DropStats } from "../types";
- import {
-   isSatellite,
-   type Recording,
-@@ -51,6 +52,7 @@ import { reachable, readReachable, StorageUnreachable } from "./storage";
- import { placeFile } from "./storage-copy";
- import { chunks } from "./stream";
- import { parseTitle } from "./title";
-+import { addDropStats, TsDropTracker } from "./ts-drops";
- import {
-   expectTransport,
-   openChannel,
-@@ -165,6 +167,8 @@ function createRecording(reservation: Reservation): Recording {
+@@ -165,6 +165,8 @@ function createRecording(reservation: Reservation): Recording {
         */
        record_from: reservation.record_from,
        record_to: reservation.record_to,
@@ -41,72 +25,9 @@ index 32051b1..e38ffef 100644
        audio_type: program?.audio_type ?? null,
        // 番組表の行は 24 時間で消える。録り直しのときにも要るので写しておく
        genre_detail: program?.genre_detail ?? null,
-@@ -759,6 +763,11 @@ async function pump(
-    * (そのときはエンコードのときに測る。`recorded-bml.ts`)。測れたら行に書いて、あとは渡さない。
-    * 4K の局 (TLV) は PCR を持たないので測らない (実況のコメントは録り始める予定の時刻で合わせる。`recording.tsHeadOf`)
-    */
-+  /*
-+   * **書く TS のドロップを数える** (フォークの独自拡張。`ts-drops.ts`)。
-+   * 録り終えたときに録画の行へ書く。TLV の録画は TS ではないので数えない
-+   */
-+  const dropTracker = service.transport === "ts" ? new TsDropTracker() : null;
-   let measure =
-     service.transport === "ts" &&
-     recording.ts_head === null &&
-@@ -1008,6 +1017,7 @@ async function pump(
-             if (drops?.feed(out, filter.streams, arrived) === true)
-               saveDrops(recording.id, drops.places);
-             if (!sink.write(out)) await once(sink, "drain");
-+            dropTracker?.feed(out);
-             drops?.drained(Date.now());
-             if (measure !== null) {
-               measure.feed(out);
-@@ -1092,16 +1102,39 @@ async function pump(
-     return;
-   }
- 
--  finish(recording.id, size);
-+  finish(recording.id, size, dropTracker?.result() ?? null);
- }
- 
- /** 録画完了。エンコードするならキューに積み、しないならそのまま保存先に置く */
--function finish(recordingId: number, size: number): void {
-+function finish(
-+  recordingId: number,
-+  size: number,
-+  drops: DropStats | null = null,
-+): void {
-   const at = now();
-+  /*
-+   * ドロップの数は録り終えたときに確定させる (フォークの独自拡張)。
-+   * 再開をまたいだ録画は、前に書いた数へこの区間の分を足す
-+   */
-+  let dropStats = drops;
-+  if (drops !== null) {
-+    const before = orm()
-+      .select({ drop_stats: recordings.drop_stats })
-+      .from(recordings)
-+      .where(eq(recordings.id, recordingId))
-+      .get();
-+    if (before?.drop_stats != null)
-+      dropStats = addDropStats(before.drop_stats, drops);
-+  }
-   // 録り終えた時刻が入った時点で「録画済み」になる (recordings.state は生成列)
-   orm()
-     .update(recordings)
--    .set({ finished_at: at, ts_size: size, updated_at: at })
-+    .set({
-+      finished_at: at,
-+      ts_size: size,
-+      updated_at: at,
-+      ...(dropStats === null ? {} : { drop_stats: dropStats }),
-+    })
-     .where(eq(recordings.id, recordingId))
-     .run();
-   // 字幕のインデックスは、エンコードを待ち行列に入れ終えたころに読み始める (`caption-index.ts`)
 diff --git a/src/lib/server/ts-drop-check.ts b/src/lib/server/ts-drop-check.ts
 new file mode 100644
-index 0000000..68da27c
+index 0000000..3c16b3d
 --- /dev/null
 +++ b/src/lib/server/ts-drop-check.ts
 @@ -0,0 +1,83 @@
@@ -121,7 +42,7 @@ index 0000000..68da27c
 +/**
 + * **保存済みの TS のドロップをあとから数える** (フォークの独自拡張)。
 + *
-+ * 拡張前に録った録画と、取り込んだ TS は録画中の数を持っていない。
++ * 本家の録画中の計数はか所 (`drop_places`) だけで、集計 (回数と推定ロスト数) は持っていない。
 + * 元の TS が残っている録画は、録画の詳細から検査を始めて、結果を録画中の
 + * 数と同じ列 (`recordings.drop_stats`) に書く。数え方は `ts-drops.ts` の
 + * 1 つだけを使う
