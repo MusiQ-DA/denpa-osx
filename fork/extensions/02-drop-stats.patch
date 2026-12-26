@@ -337,7 +337,7 @@ index 0000000..8303357
 +  };
 +}
 diff --git a/src/routes/watch/[id]/+page.server.ts b/src/routes/watch/[id]/+page.server.ts
-index 207cf0d..b03bf9b 100644
+index 207cf0d..f2908c5 100644
 --- a/src/routes/watch/[id]/+page.server.ts
 +++ b/src/routes/watch/[id]/+page.server.ts
 @@ -1,4 +1,4 @@
@@ -346,7 +346,7 @@ index 207cf0d..b03bf9b 100644
  import { eq, getTableColumns } from "drizzle-orm";
  
  import { parseId } from "#lib/id.js";
-@@ -11,10 +11,15 @@ import { hasOfficial } from "#lib/server/niconico-anonymous.js";
+@@ -11,16 +11,21 @@ import { hasOfficial } from "#lib/server/niconico-anonymous.js";
  import { relative } from "#lib/server/paths.js";
  import { rulerOf } from "#lib/server/playback.js";
  import { recordedData } from "#lib/server/recorded-bml.js";
@@ -363,6 +363,13 @@ index 207cf0d..b03bf9b 100644
  import { viewingOptions } from "#lib/server/viewing.js";
  import { tsPathOf } from "#lib/source.js";
  import { dropStretch, fromTsTime } from "#lib/ts/watch.js";
+ import type { Recording } from "#lib/types.js";
+ 
+-import type { PageServerLoad } from "./$types";
++import type { Actions, PageServerLoad } from "./$types";
+ 
+ /**
+  * 録画を観る画面。一覧のポップアップではなく 1 枚の画面にするのは、端末の「戻る」がそのまま効き、URL が残るため。
 @@ -119,6 +124,28 @@ export const load = (async ({ params, url }) => {
      keep,
      /** この録画の切り抜きの数 (右の列の「この録画の切り抜き」) */
@@ -407,7 +414,7 @@ index 207cf0d..b03bf9b 100644
 +    if (refused !== null) return fail(409, { message: refused });
 +    return { dropStarted: true };
 +  },
-+};
++} satisfies Actions;
 diff --git a/src/routes/watch/[id]/+page.svelte b/src/routes/watch/[id]/+page.svelte
 index ab21d08..a0a4ed9 100644
 --- a/src/routes/watch/[id]/+page.svelte
