@@ -1,19 +1,19 @@
 diff --git a/docs/screens.md b/docs/screens.md
-index 74e03e9..9a8f265 100644
+index 9a10d7f..969a2d3 100644
 --- a/docs/screens.md
 +++ b/docs/screens.md
-@@ -321,7 +321,8 @@ denpa とエージェントは同じバージョンで使うもので、違っ
+@@ -328,7 +328,8 @@ denpa とエージェントは同じバージョンで使うもので、違っ
      そのときのコーデック・段・受け取りの速さ・段に要る速さ・測った回線の速さ・サーバのエンコードの速さ・バッファ。
      端末の localStorage に新しいほうから 40 件まで覚え、サーバには送りません。同じ判断が続く間 (サーバのエンコードが追いつかない間など) は 1 分に 1 件です
    - チューナー: チューナーごとの使っている用途・受信の状態・C/N・強度と、エージェントが知らせた機材の異常 (新しいほうから 20 件)。
--    ドロップと連続性の誤りは受信の間に数えて残していないので入りません。チャンネルの「測定」で測れます
+-    ドロップと連続性の誤りは入りません。録画のドロップは番組の詳細に出て、チャンネルの受信品質は「測定」で測れます
 +    ドロップと連続性の誤りは録画中に数えて録画の行に残します (フォークの独自拡張。`server/ts-drops.ts`)。
-+    Issue の欄に入れるのは録画の分だけで、ライブの受信は数えていません。チャンネルの「測定」でも測れます
++    Issue の欄に入れるのは録画の分だけで、ライブの受信は数えていません。録画のドロップは番組の詳細にも出て、チャンネルの受信品質は「測定」で測れます
  - 伏せるのは B-CAS カードの番号・アクセストークン・パスワードや秘密の値 (OIDC のクライアントシークレットなど)・Webhook の URL・緊急地震速報を受ける URL の秘密 (`/api/eew/` のあと)・Cookie と Authorization・
    IP アドレス・ホスト名・メールアドレス・ホームフォルダのユーザー名です。`[カード番号]` `[IP]` `[ホスト名]` のように、何を伏せたかは残します
  - 番組名・局名・ファイル名は伏せません (どこで起きたかを確かめるのに要ります)
 diff --git a/src/lib/server/recorder.ts b/src/lib/server/recorder.ts
-index c472da7..a362373 100644
+index 32051b1..e38ffef 100644
 --- a/src/lib/server/recorder.ts
 +++ b/src/lib/server/recorder.ts
 @@ -11,6 +11,7 @@ import { RECORDED_EXT } from "#lib/source.js";
@@ -24,7 +24,7 @@ index c472da7..a362373 100644
  import {
    isSatellite,
    type Recording,
-@@ -50,6 +51,7 @@ import { reachable, StorageUnreachable } from "./storage";
+@@ -51,6 +52,7 @@ import { reachable, readReachable, StorageUnreachable } from "./storage";
  import { placeFile } from "./storage-copy";
  import { chunks } from "./stream";
  import { parseTitle } from "./title";
@@ -32,7 +32,7 @@ index c472da7..a362373 100644
  import {
    expectTransport,
    openChannel,
-@@ -164,6 +166,8 @@ function createRecording(reservation: Reservation): Recording {
+@@ -165,6 +167,8 @@ function createRecording(reservation: Reservation): Recording {
         */
        record_from: reservation.record_from,
        record_to: reservation.record_to,
@@ -41,7 +41,7 @@ index c472da7..a362373 100644
        audio_type: program?.audio_type ?? null,
        // 番組表の行は 24 時間で消える。録り直しのときにも要るので写しておく
        genre_detail: program?.genre_detail ?? null,
-@@ -718,6 +722,11 @@ async function pump(
+@@ -759,6 +763,11 @@ async function pump(
     * (そのときはエンコードのときに測る。`recorded-bml.ts`)。測れたら行に書いて、あとは渡さない。
     * 4K の局 (TLV) は PCR を持たないので測らない (実況のコメントは録り始める予定の時刻で合わせる。`recording.tsHeadOf`)
     */
@@ -49,24 +49,24 @@ index c472da7..a362373 100644
 +   * **書く TS のドロップを数える** (フォークの独自拡張。`ts-drops.ts`)。
 +   * 録り終えたときに録画の行へ書く。TLV の録画は TS ではないので数えない
 +   */
-+  const drops = service.transport === "ts" ? new TsDropTracker() : null;
++  const dropTracker = service.transport === "ts" ? new TsDropTracker() : null;
    let measure =
      service.transport === "ts" &&
      recording.ts_head === null &&
-@@ -952,6 +961,7 @@ async function pump(
-               wroteProgram = true;
-             written += out.byteLength;
+@@ -1008,6 +1017,7 @@ async function pump(
+             if (drops?.feed(out, filter.streams, arrived) === true)
+               saveDrops(recording.id, drops.places);
              if (!sink.write(out)) await once(sink, "drain");
-+            drops?.feed(out);
++            dropTracker?.feed(out);
+             drops?.drained(Date.now());
              if (measure !== null) {
                measure.feed(out);
-               if (measure.head !== null) {
-@@ -1033,16 +1043,39 @@ async function pump(
+@@ -1092,16 +1102,39 @@ async function pump(
      return;
    }
  
 -  finish(recording.id, size);
-+  finish(recording.id, size, drops?.result() ?? null);
++  finish(recording.id, size, dropTracker?.result() ?? null);
  }
  
  /** 録画完了。エンコードするならキューに積み、しないならそのまま保存先に置く */
@@ -416,7 +416,7 @@ index 0000000..8303357
 +  };
 +}
 diff --git a/src/routes/watch/[id]/+page.server.ts b/src/routes/watch/[id]/+page.server.ts
-index 26e5e0f..60de609 100644
+index 207cf0d..b03bf9b 100644
 --- a/src/routes/watch/[id]/+page.server.ts
 +++ b/src/routes/watch/[id]/+page.server.ts
 @@ -1,4 +1,4 @@
@@ -425,7 +425,7 @@ index 26e5e0f..60de609 100644
  import { eq, getTableColumns } from "drizzle-orm";
  
  import { parseId } from "#lib/id.js";
-@@ -10,10 +10,15 @@ import { encodedFile } from "#lib/server/library.js";
+@@ -11,10 +11,15 @@ import { hasOfficial } from "#lib/server/niconico-anonymous.js";
  import { relative } from "#lib/server/paths.js";
  import { rulerOf } from "#lib/server/playback.js";
  import { recordedData } from "#lib/server/recorded-bml.js";
@@ -441,9 +441,9 @@ index 26e5e0f..60de609 100644
 +} from "#lib/server/ts-drop-check.js";
  import { viewingOptions } from "#lib/server/viewing.js";
  import { tsPathOf } from "#lib/source.js";
- import { fromTsTime } from "#lib/ts/watch.js";
-@@ -102,6 +107,28 @@ export const load = (async ({ params, url }) => {
-     scene,
+ import { dropStretch, fromTsTime } from "#lib/ts/watch.js";
+@@ -119,6 +124,28 @@ export const load = (async ({ params, url }) => {
+     keep,
      /** この録画の切り抜きの数 (右の列の「この録画の切り抜き」) */
      clips: countClips({ recording: id }),
 +    /**
@@ -471,7 +471,7 @@ index 26e5e0f..60de609 100644
      /** 開いた名前が家の中か (`#lib/host.ts` の `indoorHost`)。変換するストリームの「自動」の順に効く (`ts/playback.ts` の `pickOffer`) */
      indoor: viewing.indoor,
      /**
-@@ -125,3 +152,15 @@ export const load = (async ({ params, url }) => {
+@@ -142,3 +169,15 @@ export const load = (async ({ params, url }) => {
      },
    };
  }) satisfies PageServerLoad;
@@ -488,7 +488,7 @@ index 26e5e0f..60de609 100644
 +  },
 +};
 diff --git a/src/routes/watch/[id]/+page.svelte b/src/routes/watch/[id]/+page.svelte
-index 7fbba80..3a645ec 100644
+index ab21d08..a0a4ed9 100644
 --- a/src/routes/watch/[id]/+page.svelte
 +++ b/src/routes/watch/[id]/+page.svelte
 @@ -2,7 +2,9 @@
@@ -501,7 +501,7 @@ index 7fbba80..3a645ec 100644
    import { arming } from "#lib/arming.svelte.js";
    import { deleteInBackground } from "#lib/background-delete.svelte.js";
    import { captionWords } from "#lib/caption-words.js";
-@@ -1095,6 +1097,36 @@
+@@ -1141,6 +1143,36 @@
        <div class="small muted meta num" data-testid="watch-meta">
          {recordedDuration(rec)}・{size(rec.ts_size)}
        </div>

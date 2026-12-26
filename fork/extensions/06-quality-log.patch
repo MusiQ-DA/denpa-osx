@@ -1,8 +1,8 @@
-diff --git a/drizzle/0064_complete_wilson_fisk.sql b/drizzle/0064_complete_wilson_fisk.sql
+diff --git a/drizzle/0065_complete_wilson_fisk.sql b/drizzle/0065_complete_wilson_fisk.sql
 new file mode 100644
 index 0000000..b4b2e0e
 --- /dev/null
-+++ b/drizzle/0064_complete_wilson_fisk.sql
++++ b/drizzle/0065_complete_wilson_fisk.sql
 @@ -0,0 +1,32 @@
 +CREATE TABLE `quality_events` (
 +	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -37,17 +37,17 @@ index 0000000..b4b2e0e
 +--> statement-breakpoint
 +CREATE INDEX `quality_events_at` ON `quality_events` (`at`);
 \ No newline at end of file
-diff --git a/drizzle/meta/0064_snapshot.json b/drizzle/meta/0064_snapshot.json
+diff --git a/drizzle/meta/0065_snapshot.json b/drizzle/meta/0065_snapshot.json
 new file mode 100644
-index 0000000..45cf37b
+index 0000000..98b5311
 --- /dev/null
-+++ b/drizzle/meta/0064_snapshot.json
-@@ -0,0 +1,3621 @@
++++ b/drizzle/meta/0065_snapshot.json
+@@ -0,0 +1,3628 @@
 +{
 +  "version": "6",
 +  "dialect": "sqlite",
-+  "id": "9eebe87f-26c2-4388-859f-ca0bd3ac4af2",
-+  "prevId": "4e1ede0b-e8cd-4cd8-9215-48413ceefff7",
++  "id": "2dc651d8-70bb-45ee-ac61-bfb76bb02a64",
++  "prevId": "67297e3e-3107-4152-93ec-f89325e98590",
 +  "tables": {
 +    "agent_channels": {
 +      "name": "agent_channels",
@@ -2030,221 +2030,6 @@ index 0000000..45cf37b
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
 +    },
-+    "quality_events": {
-+      "name": "quality_events",
-+      "columns": {
-+        "id": {
-+          "name": "id",
-+          "type": "integer",
-+          "primaryKey": true,
-+          "notNull": true,
-+          "autoincrement": true
-+        },
-+        "at": {
-+          "name": "at",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": true,
-+          "autoincrement": false
-+        },
-+        "kind": {
-+          "name": "kind",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": true,
-+          "autoincrement": false
-+        },
-+        "device": {
-+          "name": "device",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": true,
-+          "autoincrement": false,
-+          "default": "''"
-+        },
-+        "screen": {
-+          "name": "screen",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "service_id": {
-+          "name": "service_id",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "reason": {
-+          "name": "reason",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "from_step": {
-+          "name": "from_step",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "to_step": {
-+          "name": "to_step",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "note": {
-+          "name": "note",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "codec": {
-+          "name": "codec",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "throughput": {
-+          "name": "throughput",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "need": {
-+          "name": "need",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "capacity": {
-+          "name": "capacity",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "speed": {
-+          "name": "speed",
-+          "type": "real",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "ahead": {
-+          "name": "ahead",
-+          "type": "real",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "manual": {
-+          "name": "manual",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "dropped": {
-+          "name": "dropped",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "total_frames": {
-+          "name": "total_frames",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "stalls": {
-+          "name": "stalls",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "duration_ms": {
-+          "name": "duration_ms",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "encoder": {
-+          "name": "encoder",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "hardware": {
-+          "name": "hardware",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "encode_speed": {
-+          "name": "encode_speed",
-+          "type": "real",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "signal_cn": {
-+          "name": "signal_cn",
-+          "type": "real",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "signal_unit": {
-+          "name": "signal_unit",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "signal_locked": {
-+          "name": "signal_locked",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "strength_dbm": {
-+          "name": "strength_dbm",
-+          "type": "real",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        }
-+      },
-+      "indexes": {
-+        "quality_events_at": {
-+          "name": "quality_events_at",
-+          "columns": [
-+            "at"
-+          ],
-+          "isUnique": false
-+        }
-+      },
-+      "foreignKeys": {},
-+      "compositePrimaryKeys": {},
-+      "uniqueConstraints": {},
-+      "checkConstraints": {}
-+    },
 +    "ranking_link": {
 +      "name": "ranking_link",
 +      "columns": {
@@ -2676,20 +2461,6 @@ index 0000000..45cf37b
 +          "autoincrement": false,
 +          "default": 0
 +        },
-+        "keep_original": {
-+          "name": "keep_original",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
-+        "drop_stats": {
-+          "name": "drop_stats",
-+          "type": "text",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
 +        "place_pending": {
 +          "name": "place_pending",
 +          "type": "integer",
@@ -2842,6 +2613,13 @@ index 0000000..45cf37b
 +          "notNull": false,
 +          "autoincrement": false
 +        },
++        "drop_places": {
++          "name": "drop_places",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
 +        "cm_kept": {
 +          "name": "cm_kept",
 +          "type": "text",
@@ -2887,6 +2665,20 @@ index 0000000..45cf37b
 +        "watched_at": {
 +          "name": "watched_at",
 +          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "keep_original": {
++          "name": "keep_original",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "drop_stats": {
++          "name": "drop_stats",
++          "type": "text",
 +          "primaryKey": false,
 +          "notNull": false,
 +          "autoincrement": false
@@ -3011,13 +2803,6 @@ index 0000000..45cf37b
 +          "autoincrement": false,
 +          "default": "1"
 +        },
-+        "keep_original": {
-+          "name": "keep_original",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
 +        "state": {
 +          "name": "state",
 +          "type": "text",
@@ -3092,6 +2877,13 @@ index 0000000..45cf37b
 +        },
 +        "record_to": {
 +          "name": "record_to",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "keep_original": {
++          "name": "keep_original",
 +          "type": "integer",
 +          "primaryKey": false,
 +          "notNull": false,
@@ -3235,13 +3027,6 @@ index 0000000..45cf37b
 +          "autoincrement": false,
 +          "default": "0"
 +        },
-+        "keep_original": {
-+          "name": "keep_original",
-+          "type": "integer",
-+          "primaryKey": false,
-+          "notNull": false,
-+          "autoincrement": false
-+        },
 +        "created_at": {
 +          "name": "created_at",
 +          "type": "integer",
@@ -3260,6 +3045,13 @@ index 0000000..45cf37b
 +        "source": {
 +          "name": "source",
 +          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "keep_original": {
++          "name": "keep_original",
++          "type": "integer",
 +          "primaryKey": false,
 +          "notNull": false,
 +          "autoincrement": false
@@ -3643,6 +3435,221 @@ index 0000000..45cf37b
 +      "compositePrimaryKeys": {},
 +      "uniqueConstraints": {},
 +      "checkConstraints": {}
++    },
++    "quality_events": {
++      "name": "quality_events",
++      "columns": {
++        "id": {
++          "name": "id",
++          "type": "integer",
++          "primaryKey": true,
++          "notNull": true,
++          "autoincrement": true
++        },
++        "at": {
++          "name": "at",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "kind": {
++          "name": "kind",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false
++        },
++        "device": {
++          "name": "device",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": true,
++          "autoincrement": false,
++          "default": "''"
++        },
++        "screen": {
++          "name": "screen",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "service_id": {
++          "name": "service_id",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "reason": {
++          "name": "reason",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "from_step": {
++          "name": "from_step",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "to_step": {
++          "name": "to_step",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "note": {
++          "name": "note",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "codec": {
++          "name": "codec",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "throughput": {
++          "name": "throughput",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "need": {
++          "name": "need",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "capacity": {
++          "name": "capacity",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "speed": {
++          "name": "speed",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "ahead": {
++          "name": "ahead",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "manual": {
++          "name": "manual",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "dropped": {
++          "name": "dropped",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "total_frames": {
++          "name": "total_frames",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "stalls": {
++          "name": "stalls",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "duration_ms": {
++          "name": "duration_ms",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "encoder": {
++          "name": "encoder",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "hardware": {
++          "name": "hardware",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "encode_speed": {
++          "name": "encode_speed",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "signal_cn": {
++          "name": "signal_cn",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "signal_unit": {
++          "name": "signal_unit",
++          "type": "text",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "signal_locked": {
++          "name": "signal_locked",
++          "type": "integer",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        },
++        "strength_dbm": {
++          "name": "strength_dbm",
++          "type": "real",
++          "primaryKey": false,
++          "notNull": false,
++          "autoincrement": false
++        }
++      },
++      "indexes": {
++        "quality_events_at": {
++          "name": "quality_events_at",
++          "columns": [
++            "at"
++          ],
++          "isUnique": false
++        }
++      },
++      "foreignKeys": {},
++      "compositePrimaryKeys": {},
++      "uniqueConstraints": {},
++      "checkConstraints": {}
 +    }
 +  },
 +  "views": {},
@@ -3666,19 +3673,19 @@ index 0000000..45cf37b
 +}
 \ No newline at end of file
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index d565a1a..9879846 100644
+index e3db820..76a7e07 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -449,6 +449,13 @@
+@@ -456,6 +456,13 @@
        "when": 1797042405810,
-       "tag": "0063_furry_skullbuster",
+       "tag": "0064_furry_skullbuster",
        "breakpoints": true
 +    },
 +    {
-+      "idx": 64,
++      "idx": 65,
 +      "version": "6",
-+      "when": 1797064013854,
-+      "tag": "0064_complete_wilson_fisk",
++      "when": 1797042405811,
++      "tag": "0065_complete_wilson_fisk",
 +      "breakpoints": true
      }
    ]
@@ -3761,10 +3768,10 @@ index 717da3f..5e8b3f4 100644
    const next = pushPlayback(list, event);
    if (next.length !== list.length || next.at(-1) !== list.at(-1))
 diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
-index 6d4a6d6..2b81a04 100644
+index 27c599d..ae63fb2 100644
 --- a/src/lib/player/core-recording.svelte.ts
 +++ b/src/lib/player/core-recording.svelte.ts
-@@ -72,6 +72,7 @@ import { playable, RecordingFeed } from "#lib/player/feed-recording.js";
+@@ -71,6 +71,7 @@ import { playable, RecordingFeed } from "#lib/player/feed-recording.js";
  import { type MediaWaitEvent, waitingAfter } from "#lib/player/media-wait.js";
  import { emptyVideo, rangesOf } from "#lib/player/mse-sink.js";
  import { Note } from "#lib/player/notes.svelte.js";
@@ -3772,7 +3779,7 @@ index 6d4a6d6..2b81a04 100644
  import { canvasSupport, rawUnsupported } from "#lib/raw/support.js";
  import {
    type RemuxPlayer,
-@@ -179,6 +180,8 @@ export interface RecordingPlaybackOptions {
+@@ -178,6 +179,8 @@ export interface RecordingPlaybackOptions {
  const tenth = (value: number): number => Math.round(value * 10) / 10;
  
  export function recordingPlayback(options: RecordingPlaybackOptions) {
@@ -4034,10 +4041,10 @@ index 0000000..fc6d315
 +  post({ kind: "summary", device: deviceLabel(), ...summary });
 +}
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index 6cbc80a..5d420b9 100644
+index e805338..3689b81 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
-@@ -2281,6 +2281,10 @@ class Session {
+@@ -2277,6 +2277,10 @@ class Session {
    private light: Light = { half: false, gpu: false };
    /** いまの ffmpeg がソフトウェアでエンコードしているか (`lighten` で GPU に移せるかを見る) */
    private software = false;
@@ -4048,7 +4055,7 @@ index 6cbc80a..5d420b9 100644
    /** エンコードの遅れを数える (`lighten`) */
    private readonly lag = new EncodeLag();
  
-@@ -2319,6 +2323,41 @@ class Session {
+@@ -2315,6 +2319,41 @@ class Session {
      );
    }
  
@@ -4090,7 +4097,7 @@ index 6cbc80a..5d420b9 100644
    /**
     * いまの ffmpeg が映像をエンコードせずに写しているか (TS で送る 4K の局の `hevc`。`copiesVideo`)。
     * 映像のコーデックは PMT を読んでから決まるので、ffmpeg を起こすたびに決め直す (`runEncode`)
-@@ -2857,6 +2896,7 @@ class Session {
+@@ -2852,6 +2891,7 @@ class Session {
          this.noMedia = null;
          this.copied = copiesVideo(this.transport, video, this.codec);
          this.software = hw === null && !this.copied;
@@ -4098,7 +4105,7 @@ index 6cbc80a..5d420b9 100644
          // 遅れと速さは ffmpeg ごとに数え直す (前の ffmpeg の遅れと、起こし直した直後の速さを合わせない)
          this.lag.reset();
          this.meter = new SpeedMeter();
-@@ -4010,6 +4050,7 @@ class Session {
+@@ -4004,6 +4044,7 @@ class Session {
        if (viewer.side === true) this.tellOne(viewer, { type: "ended" });
      // 選び直しで同じ目印の新しいものが載っていたら、そちらは消さない
      if (sessions.get(this.id) === this) sessions.delete(this.id);
@@ -4106,7 +4113,7 @@ index 6cbc80a..5d420b9 100644
      for (const fn of this.stopping.splice(0)) fn();
      this.settle();
      this.formatKnown();
-@@ -4351,6 +4392,87 @@ export const key = (
+@@ -4345,6 +4386,87 @@ export const key = (
    `${type}:${channel}:${serviceId}:${form === "raw" ? "*" : audio.id}:${form}:${track}${pin === null ? "" : `@${pin}`}${rung === 0 ? "" : `~${rung}`}${keepsTs ? "!ts" : ""}`;
  const sessions = new Map<string, Session>();
  
@@ -4684,10 +4691,10 @@ index 0000000..04cb4e7
 +  }
 +}
 diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
-index 1ead456..7296047 100644
+index 3c96504..cf39ccb 100644
 --- a/src/lib/server/schema.ts
 +++ b/src/lib/server/schema.ts
-@@ -1581,6 +1581,73 @@ export const agentFaults = sqliteTable(
+@@ -1592,6 +1592,73 @@ export const agentFaults = sqliteTable(
    ],
  );
  

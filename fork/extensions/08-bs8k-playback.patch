@@ -1,5 +1,5 @@
 diff --git a/src/lib/hevc-4k.test.ts b/src/lib/hevc-4k.test.ts
-index ef041b2..06c6a4f 100644
+index 2b132f6..ca71ef0 100644
 --- a/src/lib/hevc-4k.test.ts
 +++ b/src/lib/hevc-4k.test.ts
 @@ -1,8 +1,15 @@
@@ -19,7 +19,7 @@ index ef041b2..06c6a4f 100644
  /** **4K の局の放送の HEVC を再生できるか** (`broadcastHevcPlayable`)。MSE と、放送の値を渡した `decodingInfo` の両方で決める */
  describe("4K の HEVC を再生できるか", () => {
    const asked: unknown[] = [];
-@@ -44,4 +51,36 @@ describe("4K の HEVC を再生できるか", () => {
+@@ -51,4 +58,36 @@ describe("4K の HEVC を再生できるか", () => {
      expect(await broadcastHevcPlayable(probe(true))).toBe(true);
      expect(await broadcastHevcPlayable(probe(true, "throw"))).toBe(false);
    });
@@ -57,10 +57,10 @@ index ef041b2..06c6a4f 100644
 +  });
  });
 diff --git a/src/lib/hevc-4k.ts b/src/lib/hevc-4k.ts
-index 415206b..f19356a 100644
+index 0cf75c0..740c4bc 100644
 --- a/src/lib/hevc-4k.ts
 +++ b/src/lib/hevc-4k.ts
-@@ -1,16 +1,27 @@
+@@ -1,10 +1,10 @@
  /**
 - * **4K の局の放送の HEVC を、この端末で再生できるか** (ライブの「放送のまま」。`#lib/live-choice.ts` の `BroadcastCodec`)。
 + * **放送の HEVC (4K・8K の局) を、この端末で再生できるか** (ライブの「放送のまま」。`#lib/live-choice.ts` の `BroadcastCodec`)。
@@ -75,7 +75,11 @@ index 415206b..f19356a 100644
   */
  
  import { BROADCAST_HEVC } from "./live";
- 
+@@ -14,7 +14,18 @@ import { BROADCAST_HEVC } from "./live";
+  * `contentType` は `BROADCAST_HEVC` から音声を除いた型。`decodingInfo` の `video` に渡せるコーデックは 1 つだけで
+  * (Media Capabilities の仕様)、音声も入れると Chrome はデコードできる端末でも `supported: false` を返す
+  */
+-export const BROADCAST_HEVC_VIDEO = {
 +/** `decodingInfo` に渡す放送の映像の値 */
 +export interface BroadcastHevcVideo {
 +  contentType: string;
@@ -87,13 +91,11 @@ index 415206b..f19356a 100644
 +  colorGamut: "rec2020";
 +}
 +
- /** 放送の 4K の映像 (実機のケーブルの BS4K の MPT。docs/stream.md「4K の局のライブ」) */
--export const BROADCAST_HEVC_VIDEO = {
 +export const BROADCAST_HEVC_VIDEO: BroadcastHevcVideo = {
-   contentType: BROADCAST_HEVC,
+   contentType: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
    width: 3840,
    height: 2160,
-@@ -19,20 +30,42 @@ export const BROADCAST_HEVC_VIDEO = {
+@@ -23,20 +34,42 @@ export const BROADCAST_HEVC_VIDEO = {
    bitrate: 33_000_000,
    transferFunction: "hlg",
    colorGamut: "rec2020",
@@ -139,7 +141,7 @@ index 415206b..f19356a 100644
   */
  export function browserHevcProbe(
    source: { isTypeSupported(type: string): boolean } | undefined,
-@@ -48,16 +81,20 @@ export function browserHevcProbe(
+@@ -52,16 +85,20 @@ export function browserHevcProbe(
    };
  }
  
@@ -164,7 +166,7 @@ index 415206b..f19356a 100644
      return info.supported;
    } catch {
 diff --git a/src/lib/live.ts b/src/lib/live.ts
-index cbf1fea..b194fd7 100644
+index 653c909..add404c 100644
 --- a/src/lib/live.ts
 +++ b/src/lib/live.ts
 @@ -61,22 +61,36 @@ export const LIVE_CODECS: { id: LiveCodec; label: string }[] = [
@@ -293,10 +295,10 @@ index 0b07935..c2ddb6b 100644
      const tracks = readInit(segments[0]!.data);
      const samples = segments
 diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
-index 2b81a04..51f7a49 100644
+index ae63fb2..d26c9f4 100644
 --- a/src/lib/player/core-recording.svelte.ts
 +++ b/src/lib/player/core-recording.svelte.ts
-@@ -287,6 +287,8 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+@@ -288,6 +288,8 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
     * `decodingInfo` に放送の値を渡して決める (`#lib/hevc-4k.ts`。ライブの 4K の局と同じ)。4K の局の録画を開いたときに調べる
     */
    let broadcastHevc = false;
@@ -305,7 +307,7 @@ index 2b81a04..51f7a49 100644
    /** MPEG-2 を描いている途中で打ち切ったか。**選び直すまで MPEG-2 にしない** (`canvasFallBack`) */
    let rawGaveUp = $state(false);
    /** この端末で描ける形式 (`raw/support.ts`)。調べるまで null */
-@@ -799,7 +801,7 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+@@ -805,7 +807,7 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
      return {
        play: (type) => document.createElement("video").canPlayType(type) !== "",
        mse: (type) =>
@@ -314,7 +316,7 @@ index 2b81a04..51f7a49 100644
        mpeg2: rawCapable && !rawGaveUp,
      };
    }
-@@ -829,8 +831,17 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
+@@ -835,8 +837,17 @@ export function recordingPlayback(options: RecordingPlaybackOptions) {
        if (got?.offers.some((offer) => offer.way === "raw") === true)
          rawCapable = rawUnsupported() === null;
        if (got?.broadcast === "hevc") {
@@ -405,7 +407,7 @@ index 6dba345..1cc7538 100644
  
  /**
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index 5d420b9..27431ea 100644
+index 3689b81..d14b1c0 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
 @@ -56,6 +56,7 @@ import {
@@ -439,7 +441,7 @@ index 5d420b9..27431ea 100644
    /**
     * 映像のある局 (と録画) か。false なら音声だけ (`AUDIO_FORM`) で送っていて、`tuned` に `video: false` を付ける
     * (画面は段を動かさない)。作ったところ (`begin`・`openChase`) が決める
-@@ -2669,7 +2677,11 @@ class Session {
+@@ -2665,7 +2673,11 @@ class Session {
            : (this.channel.split("@")[0] ?? this.channel),
        // 受けた局はライブの答えだけに載せる (追っかけには付けない)
        ...(this.source === undefined ? { serviceId: this.serviceId } : {}),
@@ -452,7 +454,7 @@ index 5d420b9..27431ea 100644
        codec: this.codec,
        raw: this.raw,
        rung: this.rung,
-@@ -3662,6 +3674,27 @@ class Session {
+@@ -3656,6 +3668,27 @@ class Session {
      }
    }
  
@@ -480,7 +482,7 @@ index 5d420b9..27431ea 100644
    /**
     * fMP4 の init か media を 1 つ配る (`drain` が ffmpeg の出力を割ったもの、`runMmt` が詰め替えたもの)。
     * `current` はいまの ffmpeg (詰め替えはいつも) が出したものか。違えば開くまでの内訳と速さに数えない
-@@ -3673,6 +3706,8 @@ class Session {
+@@ -3667,6 +3700,8 @@ class Session {
          this.length.init(segment.data);
          this.opening.init ??= this.since();
        }
@@ -489,7 +491,7 @@ index 5d420b9..27431ea 100644
        for (const viewer of this.viewers)
          this.hand(viewer, CHANNEL.videoInit, segment.data);
        return;
-@@ -6081,7 +6116,7 @@ export function attend(connection: Connection): void {
+@@ -6075,7 +6110,7 @@ export function attend(connection: Connection): void {
              channelType,
              channel,
              serviceId,
@@ -586,7 +588,7 @@ index 134bec1..2e6f757 100644
    }
    keepNewest(probed, path, { key, file }, PROBED_MOST);
 diff --git a/src/lib/server/playback.test.ts b/src/lib/server/playback.test.ts
-index 675ddd3..4adad55 100644
+index d312b16..6136b77 100644
 --- a/src/lib/server/playback.test.ts
 +++ b/src/lib/server/playback.test.ts
 @@ -385,7 +385,9 @@ describe("何を出せるか (playbackPlan)", () => {
@@ -601,10 +603,10 @@ index 675ddd3..4adad55 100644
        { codec: "av1", way: "stream", codecs: "av01.0.08M.08,Opus" },
      ]);
 diff --git a/src/lib/server/playback.ts b/src/lib/server/playback.ts
-index bba484c..c5fb2b0 100644
+index d591af1..422ea5f 100644
 --- a/src/lib/server/playback.ts
 +++ b/src/lib/server/playback.ts
-@@ -542,7 +542,9 @@ export async function playbackPlan(
+@@ -547,7 +547,9 @@ export async function playbackPlan(
      offers.push({
        codec: "hevc",
        way: "stream",
