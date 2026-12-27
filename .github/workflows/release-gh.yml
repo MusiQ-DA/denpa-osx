@@ -1,0 +1,297 @@
+# denpa-osx GitHub 完結リリース (本番)
+# 設計書: github-release-workflow-design.md (判断 A1 = 完全 GitHub)
+# 検証: 検証用リポジトリ MusiQ-DA/denpa-linux-test の release-gh-test で
+#       v2.86.0 のドライランが全ジョブ成功し、資産の中身一覧が公開済みと一致、
+#       実機で codesign 検証とエージェント起動初動まで確認済み (2026-12-27)。
+#
+# 構成: check (新版判定) -> server (Linux でパッチ適用・本体) / vend (NuGet)
+#       -> mac-parts (macOS ゲストでトレイ・エージェント・asicen) -> assemble -> publish
+# 公開条件 (A1): 全パッチ適用、ビルド成功、ゲスト内 codesign 検証、構造検査。
+# 起動スモークは GitHub では実施しない (Mac 側 cron が後追いの保険として残る)。
+name: release-gh
+on:
+  schedule:
+    - cron: "0 21 * * *" # 06:00 JST
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: "本家タグ (空なら最新版を判定)"
+        required: false
+
+env:
+  ACTION_SHA: 77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      up: ${{ steps.c.outputs.up }}
+      needed: ${{ steps.c.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: osx
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_UP: ${{ inputs.upstream }}
+        run: |
+          if [ -n "$INPUT_UP" ]; then UP="$INPUT_UP"; else UP="$(gh api repos/danything/denpa/releases/latest --jq .tag_name)"; fi
+          BASE="$(cat fork/BASE_VERSION)"
+          echo "up=$UP" >> "$GITHUB_OUTPUT"
+          if [ "$UP" != "$BASE" ] || [ -n "$INPUT_UP" ]; then echo "needed=true" >> "$GITHUB_OUTPUT"; else echo "needed=false" >> "$GITHUB_OUTPUT"; fi
+          echo "本家 $UP / 追従済み $BASE"
+
+  server:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      UP: ${{ needs.check.outputs.up }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: osx
+      - name: 本家ソース取得とパッチ適用
+        run: |
+          git clone --depth 1 --branch "$UP" https://github.com/danything/denpa src-tree
+          rm -rf src && mv src-tree src
+          python3 fork/apply_patches.py tree src
+          python3 fork/apply_patches.py extensions src fork/extensions
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - name: 関連テスト (既知の環境依存の失敗があるため情報扱い)
+        working-directory: src
+        run: |
+          bun install --silent
+          bun test src/lib/server/rules.test.ts src/lib/server/quality.test.ts src/lib/server/playback-log.test.ts src/lib/server/ts-drops.test.ts src/lib/server/encoder.test.ts || true
+      - name: サーバ tarball を組む (build-release.sh のサーバ部のみ)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed "/エージェント (arm64) は本家のものを使い/,\$d" fork/build-release.sh > /tmp/build-server.sh
+          cd src && BUN=bun bash /tmp/build-server.sh "${UP}-osx.1" "$UP" "$GITHUB_WORKSPACE/dist"
+          ls -la "$GITHUB_WORKSPACE/dist"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-tarballs
+          path: dist/denpa-*.tar.gz*
+          if-no-files-found: error
+      - name: 追従 commit 用に install.sh を残す
+        uses: actions/upload-artifact@v4
+        with:
+          name: patched-install-sh
+          path: src/install.sh
+          if-no-files-found: error
+
+  vend:
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: osx
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+      - name: NuGet を両 RID 分 restore して vendor する (ゲスト内 .NET は nuget.org に届かないため)
+        run: |
+          export NUGET_PACKAGES="$GITHUB_WORKSPACE/nuget-pkgs"
+          dotnet restore agent/Denpa.Agent/Denpa.Agent.csproj -r osx-arm64
+          dotnet restore agent/Denpa.Agent/Denpa.Agent.csproj -r osx-x64
+          mkdir -p empty-source
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget-pkgs
+          path: |
+            nuget-pkgs
+            empty-source
+          if-no-files-found: error
+
+  mac-parts:
+    needs: [check, vend]
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      UP: ${{ needs.check.outputs.up }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: osx
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget-pkgs
+          path: .
+      - name: 本家ソース取得とパッチ適用 (トレイとエージェントはパッチ適用済みツリーから組む)
+        run: |
+          git clone --depth 1 --branch "$UP" https://github.com/danything/denpa src-tree
+          rm -rf src && mv src-tree src
+          python3 fork/apply_patches.py tree src
+          python3 fork/apply_patches.py extensions src fork/extensions
+      - name: cmake と ninja の macOS バイナリを用意する
+        run: |
+          mkdir -p tools
+          curl -fsSL -o tools/cmake.tar.gz https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz
+          curl -fsSL -o tools/ninja-mac.zip https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-mac.zip
+      - name: ゲスト内でトレイ・エージェント・asicen を組む
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@77bd7c74a290c1eebfb6f4f64ed63a7158b561f1
+        with:
+          timeout: "5400"
+          toolchain-tag: "toolchain-xcode-27.3"
+          command: |
+            cd /work/workspace
+            export SDKROOT="$(xcrun --show-sdk-path)"
+            export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+            export NUGET_PACKAGES=/work/workspace/nuget-pkgs
+            mkdir -p /tmp/tools && tar -xzf tools/cmake.tar.gz -C /tmp/tools && unzip -o -q tools/ninja-mac.zip -d /tmp/tools
+            export PATH="$(echo /tmp/tools/cmake-*/CMake.app/Contents/bin):/tmp/tools:$PATH"
+            mkdir -p /tmp/shim && printf "%s\n" "#!/bin/sh" "if [ \"\$1\" = \"-pR\" ]; then shift; exec /bin/cp -R \"\$@\"; fi" "exec /bin/cp \"\$@\"" > /tmp/shim/cp && chmod +x /tmp/shim/cp && export PATH="/tmp/shim:$PATH"
+            cd /work/workspace/src
+            swift build -c release --package-path tray/mac
+            cp "$(swift build -c release --package-path tray/mac --show-bin-path)/denpa-tray" /tmp/tray-arm64
+            swift build -c release --package-path tray/mac --arch x86_64
+            cp "$(swift build -c release --package-path tray/mac --arch x86_64 --show-bin-path)/denpa-tray" /tmp/tray-x64
+            find /work/workspace/nuget-pkgs -path "*/tools/*" -type f -exec chmod +x {} +
+            curl -sSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
+            bash /tmp/dotnet-install.sh --channel 9.0 --install-dir "$HOME/.dotnet"
+            export DOTNET_ROOT="$HOME/.dotnet" PATH="$HOME/.dotnet:$PATH"
+            dotnet publish agent/Denpa.Agent/Denpa.Agent.csproj -c Release -r osx-arm64 --source /work/workspace/empty-source -p:NuGetAudit=false -p:InformationalVersion="${UP}-osx.1" -o /tmp/agent-arm64 || dotnet publish agent/Denpa.Agent/Denpa.Agent.csproj -c Release -r osx-arm64 --source /work/workspace/empty-source -p:NuGetAudit=false -p:InformationalVersion="${UP}-osx.1" -o /tmp/agent-arm64
+            dotnet publish agent/Denpa.Agent/Denpa.Agent.csproj -c Release -r osx-x64 --source /work/workspace/empty-source -p:NuGetAudit=false -p:InformationalVersion="${UP}-osx.1" -o /tmp/agent-x64 || dotnet publish agent/Denpa.Agent/Denpa.Agent.csproj -c Release -r osx-x64 --source /work/workspace/empty-source -p:NuGetAudit=false -p:InformationalVersion="${UP}-osx.1" -o /tmp/agent-x64
+            bash agent/asicen/build.sh /tmp/asicen-arm64
+            VER=$(grep -E "^ASICEN_USERLAND_VERSION=" agent/asicen/build.sh | cut -d= -f2)
+            REL=${VER%%-*}
+            SHA=$(grep -E "^ASICEN_SOURCE_SHA256=" agent/asicen/build.sh | cut -d= -f2)
+            BASE="https://github.com/Khronos31/asicen-userland/releases/download/v$VER"
+            curl -fsSL -o /tmp/asicen-src.tar.gz "$BASE/asicen-userland-$REL-source.tar.gz"
+            echo "$SHA  /tmp/asicen-src.tar.gz" | shasum -a 256 -c -
+            rm -rf /tmp/asicen-srcx && mkdir -p /tmp/asicen-srcx && tar -mxzf /tmp/asicen-src.tar.gz -C /tmp/asicen-srcx
+            /bin/cp -R /tmp/asicen-srcx/third_party/libusb-1.0.30 /tmp/libusb-x64
+            (cd /tmp/libusb-x64 && CC="clang -arch x86_64" CFLAGS="-O2 -fPIC" ./configure --host=x86_64-apple-darwin --prefix=/tmp/prefix-x64 --libdir=/tmp/prefix-x64/lib --disable-shared --enable-static --with-pic --disable-udev --disable-examples-build --disable-tests-build --disable-maintainer-mode > /tmp/libusb-x64-configure.log 2>&1 && make -j2 > /tmp/libusb-x64-make.log 2>&1 && make install >> /tmp/libusb-x64-make.log 2>&1) || { echo "LIBUSB_X64_FAILED"; tail -25 /tmp/libusb-x64-configure.log; tail -15 /tmp/libusb-x64-make.log; }
+            LIBS_PRIVATE=$(sed -n "s/^Libs\.private:[[:space:]]*//p" /tmp/prefix-x64/lib/pkgconfig/libusb-1.0.pc)
+            cmake -S agent/asicen -B /tmp/asicen-x64-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=x86_64 -DASICEN_SOURCE=/tmp/asicen-srcx/repository -DASICEN_LIBUSB_INCLUDE_DIR=/tmp/prefix-x64/include/libusb-1.0 -DASICEN_LIBUSB_LIBRARY=/tmp/prefix-x64/lib/libusb-1.0.a -DDENPA_ASICEN_MOCK=OFF -DASICEN_LIBUSB_LINK_LIBRARIES="$LIBS_PRIVATE"
+            cmake --build /tmp/asicen-x64-build --target denpa-asicen -j2
+            strip -x /tmp/asicen-x64-build/denpa-asicen
+            codesign --force --sign - /tmp/asicen-x64-build/denpa-asicen
+            mkdir -p /tmp/asicen-x64 && /bin/cp -R /tmp/asicen-arm64/licenses /tmp/asicen-x64/licenses && /bin/cp /tmp/asicen-x64-build/denpa-asicen /tmp/asicen-x64/denpa-asicen
+            mkdir -p /work/workspace/out-parts
+            for a in arm64 x64; do
+              cp /tmp/tray-$a /work/workspace/out-parts/denpa-tray-$a
+              cp /tmp/agent-$a/denpa-agent /work/workspace/out-parts/denpa-agent-$a
+              codesign --force --sign - /work/workspace/out-parts/denpa-tray-$a /work/workspace/out-parts/denpa-agent-$a
+              mkdir -p /work/workspace/out-parts/asicen-$a
+              cp /tmp/asicen-$a/denpa-asicen /work/workspace/out-parts/asicen-$a/denpa-asicen
+              cp -R /tmp/asicen-$a/licenses /work/workspace/out-parts/asicen-$a/licenses
+              codesign --force --sign - /work/workspace/out-parts/asicen-$a/denpa-asicen
+            done
+            { file /work/workspace/out-parts/denpa-tray-arm64 /work/workspace/out-parts/denpa-agent-arm64 /work/workspace/out-parts/asicen-arm64/denpa-asicen; file /work/workspace/out-parts/denpa-tray-x64 /work/workspace/out-parts/denpa-agent-x64 /work/workspace/out-parts/asicen-x64/denpa-asicen; codesign --verify /work/workspace/out-parts/denpa-agent-arm64 && echo VERIFY_agent-arm64_OK; codesign --verify /work/workspace/out-parts/denpa-agent-x64 && echo VERIFY_agent-x64_OK; } > /work/workspace/out-parts/manifest.txt 2>&1
+            cat /work/workspace/out-parts/manifest.txt
+      - name: ゲスト成果物を検証する (アクションが内側の失敗を伝えないため)
+        run: |
+          cat out-parts/manifest.txt
+          grep -qE "denpa-tray-arm64: +Mach-O 64-bit executable arm64" out-parts/manifest.txt
+          grep -qE "denpa-agent-arm64: +Mach-O 64-bit executable arm64" out-parts/manifest.txt
+          grep -qE "denpa-asicen: +Mach-O 64-bit executable arm64" out-parts/manifest.txt
+          grep -qE "denpa-tray-x64: +Mach-O 64-bit executable x86_64" out-parts/manifest.txt
+          grep -qE "denpa-agent-x64: +Mach-O 64-bit executable x86_64" out-parts/manifest.txt
+          grep -qE "denpa-asicen: +Mach-O 64-bit executable x86_64" out-parts/manifest.txt
+          grep -q "VERIFY_agent-arm64_OK" out-parts/manifest.txt
+          grep -q "VERIFY_agent-x64_OK" out-parts/manifest.txt
+          test -f out-parts/asicen-arm64/licenses/SOURCE.txt && test -f out-parts/asicen-x64/licenses/SOURCE.txt
+          echo "mac-parts OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-parts
+          path: out-parts/
+          if-no-files-found: error
+
+  assemble:
+    needs: [check, server, mac-parts]
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UP: ${{ needs.check.outputs.up }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: osx
+      - uses: actions/download-artifact@v4
+        with:
+          path: in
+      - name: エージェント tarball を組む
+        run: |
+          VER="${UP#v}"
+          mkdir -p dist stage-arm64 stage-x64
+          cp in/server-tarballs/denpa-*.tar.gz dist/
+          chmod +x in/mac-parts/denpa-agent-arm64 in/mac-parts/denpa-tray-arm64 in/mac-parts/asicen-arm64/denpa-asicen in/mac-parts/denpa-agent-x64 in/mac-parts/denpa-tray-x64 in/mac-parts/asicen-x64/denpa-asicen
+          cp in/mac-parts/denpa-agent-arm64 stage-arm64/denpa-agent
+          cp in/mac-parts/denpa-tray-arm64 stage-arm64/denpa-tray
+          cp -R in/mac-parts/asicen-arm64 stage-arm64/asicen
+          cp agent/Denpa.Agent/firmware/LICENCE.siano agent/Denpa.Agent/firmware/LICENSE.dib0700 stage-arm64/
+          (cd stage-arm64 && tar -czf "../dist/denpa-agent-${VER}-osx.1-darwin-arm64.tar.gz" denpa-agent denpa-tray asicen LICENCE.siano LICENSE.dib0700)
+          cp in/mac-parts/denpa-agent-x64 stage-x64/denpa-agent
+          cp in/mac-parts/denpa-tray-x64 stage-x64/denpa-tray
+          cp agent/Denpa.Agent/firmware/LICENCE.siano agent/Denpa.Agent/firmware/LICENSE.dib0700 stage-x64/
+          (cd stage-x64 && tar -czf "../dist/denpa-agent-${VER}-osx.1-darwin-x64.tar.gz" denpa-agent denpa-tray LICENCE.siano LICENSE.dib0700)
+          (cd dist && for f in *.tar.gz; do sha256sum "$f" > "$f.sha256"; done)
+          ls -la dist/
+          for f in dist/*.tar.gz; do echo "===== $f"; tar -tzf "$f" | head -8; done
+          tar -tvzf dist/denpa-agent-*-darwin-arm64.tar.gz | grep -E "denpa-agent$|denpa-tray$|denpa-asicen$" | grep -v "^-rwx" && { echo "実行ビットが無い資産があります"; exit 1; } || true
+          tar -tvzf dist/denpa-agent-*-darwin-x64.tar.gz | grep -E "denpa-agent$|denpa-tray$" | grep -v "^-rwx" && { echo "実行ビットが無い資産があります"; exit 1; } || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: [check, assemble]
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      UP: ${{ needs.check.outputs.up }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: osx
+      - uses: actions/download-artifact@v4
+        with:
+          path: in
+      - name: リリースを作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${UP#v}"
+          REL="${UP}-osx.1"
+          if gh release view "$REL" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "リリース $REL は既にあります"
+            exit 0
+          fi
+          gh release create "$REL" -R "$GITHUB_REPOSITORY" \
+            --title "$REL — Ventura 対応 + 独自拡張 (本家 $UP 追従)" \
+            --notes "本家 $UP への自動追従ビルドです。エージェントは両アーキとも .NET 9 で組み直してあり (最低 macOS 12.0)、Ventura でも動きます。メニューバーのアプリは更新先がフォークになるよう組み直してあります。本体は独自拡張を含むソースから組み、両アーキ分を用意してあります。" \
+            "in/release-assets/denpa-agent-${VER}-osx.1-darwin-x64.tar.gz" \
+            "in/release-assets/denpa-agent-${VER}-osx.1-darwin-x64.tar.gz.sha256" \
+            "in/release-assets/denpa-agent-${VER}-osx.1-darwin-arm64.tar.gz" \
+            "in/release-assets/denpa-agent-${VER}-osx.1-darwin-arm64.tar.gz.sha256" \
+            "in/release-assets/denpa-${VER}-osx.1-darwin-x64.tar.gz" \
+            "in/release-assets/denpa-${VER}-osx.1-darwin-x64.tar.gz.sha256" \
+            "in/release-assets/denpa-${VER}-osx.1-darwin-arm64.tar.gz" \
+            "in/release-assets/denpa-${VER}-osx.1-darwin-arm64.tar.gz.sha256"
+      - name: install.sh と追従済みの版を更新する
+        run: |
+          cp in/patched-install-sh/install.sh install.sh
+          echo "$UP" > fork/BASE_VERSION
+          git add install.sh fork/BASE_VERSION
+          if git diff --cached --quiet; then echo "更新なし"; exit 0; fi
+          git -c user.name="denpa-osx follow bot" -c user.email="musiq-da@users.noreply.github.com" commit -m "本家 $UP に自動追従 (install.sh と追従済み版の更新)"
+          git push
