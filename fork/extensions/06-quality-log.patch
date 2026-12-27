@@ -1,8 +1,8 @@
-diff --git a/drizzle/0066_complete_wilson_fisk.sql b/drizzle/0066_complete_wilson_fisk.sql
+diff --git a/drizzle/0067_complete_wilson_fisk.sql b/drizzle/0067_complete_wilson_fisk.sql
 new file mode 100644
 index 0000000..b4b2e0e
 --- /dev/null
-+++ b/drizzle/0066_complete_wilson_fisk.sql
++++ b/drizzle/0067_complete_wilson_fisk.sql
 @@ -0,0 +1,32 @@
 +CREATE TABLE `quality_events` (
 +	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
@@ -37,11 +37,11 @@ index 0000000..b4b2e0e
 +--> statement-breakpoint
 +CREATE INDEX `quality_events_at` ON `quality_events` (`at`);
 \ No newline at end of file
-diff --git a/drizzle/meta/0066_snapshot.json b/drizzle/meta/0066_snapshot.json
+diff --git a/drizzle/meta/0067_snapshot.json b/drizzle/meta/0067_snapshot.json
 new file mode 100644
 index 0000000..27ef567
 --- /dev/null
-+++ b/drizzle/meta/0066_snapshot.json
++++ b/drizzle/meta/0067_snapshot.json
 @@ -0,0 +1,3688 @@
 +{
 +  "version": "6",
@@ -3738,14 +3738,14 @@ index ee4e2a3..ea2bd53 100644
 +++ b/drizzle/meta/_journal.json
 @@ -463,6 +463,13 @@
        "when": 1797042405810,
-       "tag": "0065_furry_skullbuster",
+       "tag": "0066_furry_skullbuster",
        "breakpoints": true
 +    },
 +    {
-+      "idx": 66,
++      "idx": 67,
 +      "version": "6",
 +      "when": 1797042405811,
-+      "tag": "0066_complete_wilson_fisk",
++      "tag": "0067_complete_wilson_fisk",
 +      "breakpoints": true
      }
    ]
