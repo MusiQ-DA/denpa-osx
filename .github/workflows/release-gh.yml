@@ -11,7 +11,7 @@
 name: release-gh
 on:
   schedule:
-    - cron: "0 * * * *" # 1時間ごと (毎時00分)
+    - cron: "17 * * * *" # 1時間ごと (毎時17分。00分ちょうどは GitHub 側で混雑し落ちやすいので外す)
   workflow_dispatch:
     inputs:
       upstream:
