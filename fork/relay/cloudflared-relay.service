@@ -1,0 +1,24 @@
+# relay.example.com を公開する cloudflared の systemd unit の雛形。
+# setup-tunnel.sh が ~/.cloudflared/config-relay.yml と一緒にこれを書き込む
+# (トンネル ID は機械ごとに違うので、雛形ではプレースホルダ)。
+# config-relay.yml の中身:
+#   tunnel: <TUNNEL_ID>
+#   credentials-file: /home/ubuntu/.cloudflared/<TUNNEL_ID>.json
+#   ingress:
+#     - hostname: relay.example.com
+#       service: http://localhost:8792
+#     - service: http_status:404
+[Unit]
+Description=cloudflared for denpa-relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+ExecStart=/home/ubuntu/bin/cloudflared --config /home/ubuntu/.cloudflared/config-relay.yml --no-autoupdate tunnel run
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

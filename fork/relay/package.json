@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "description": "denpa「いっしょに観る」(フォーク独自拡張17) の中継サーバ",
+  "name": "denpa-relay",
+  "private": true,
+  "type": "module"
+}
