@@ -1,5 +1,5 @@
 diff --git a/src/lib/live.ts b/src/lib/live.ts
-index 9c9f2d3c..8f79ef2d 100644
+index add404c..e8d216d 100644
 --- a/src/lib/live.ts
 +++ b/src/lib/live.ts
 @@ -486,6 +486,12 @@ type TuneCommand = {
@@ -29,7 +29,7 @@ index 9c9f2d3c..8f79ef2d 100644
  
  /**
 diff --git a/src/lib/server/config.ts b/src/lib/server/config.ts
-index b08fa9fb..3be27e95 100644
+index 16fcb48..d369f2b 100644
 --- a/src/lib/server/config.ts
 +++ b/src/lib/server/config.ts
 @@ -118,6 +118,13 @@ export const config = {
@@ -47,10 +47,10 @@ index b08fa9fb..3be27e95 100644
     * チューナーの取り合いの順。**大きいほうが先になる。**
     *
 diff --git a/src/lib/server/events.ts b/src/lib/server/events.ts
-index 6230cac3..b70aad29 100644
+index 7ffd1f8..19690b8 100644
 --- a/src/lib/server/events.ts
 +++ b/src/lib/server/events.ts
-@@ -47,13 +47,33 @@ export type DenpaEvent =
+@@ -51,13 +51,33 @@ export type DenpaEvent =
     * 映像を出している画面 (ライブ・追っかけ・観る画面) とテレビのアプリが、文を出して音を鳴らし、`tune` なら NHK総合に切り替える。
     * 繋がったときは `hello` のすぐあとに、持っている `tag` ごとの最後の通知を `replay` で送り直す (`api/events`)
     */
@@ -86,7 +86,7 @@ index 6230cac3..b70aad29 100644
  export interface Yielded {
    /** 外されたライブの局 (`services.id`)。その局を観ていた人だけが読む */
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index 80534016..3fb406f5 100644
+index 6679977..9daa284 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
 @@ -169,6 +169,7 @@ import { hasVideo, programs, recordings, services } from "./schema";
@@ -97,7 +97,7 @@ index 80534016..3fb406f5 100644
  import { perDevice, transcodeRoom } from "./transcode";
  import {
    openWhenFree,
-@@ -5640,6 +5641,11 @@ type Asked =
+@@ -5721,6 +5722,11 @@ type Asked =
         * 「放送のまま」を選局の前から HEVC の詰め替えとして受ける (`liveForm`)。確かめるのは PMT を読んでから
         */
        broadcast: BroadcastCodec;
@@ -109,7 +109,7 @@ index 80534016..3fb406f5 100644
      }
    | ChaseAsked;
  
-@@ -5733,6 +5739,8 @@ export function parseCommand(message: Record<string, unknown>): Asked | null {
+@@ -5814,6 +5820,8 @@ export function parseCommand(message: Record<string, unknown>): Asked | null {
          playable: parsePlayable(message["playable"]),
          // 画面が前の答えで受け取った放送のコーデック (`Tuned.broadcast`)。ほかの値は MPEG-2
          broadcast: message["broadcast"] === "hevc" ? "hevc" : "mpeg2",
@@ -118,7 +118,7 @@ index 80534016..3fb406f5 100644
        };
      }
      default:
-@@ -6100,6 +6108,21 @@ export function attend(connection: Connection): void {
+@@ -6183,6 +6191,21 @@ export function attend(connection: Connection): void {
      leave();
      current = watch(want(), viewer, release, reserved);
      dropWarm(serviceId, current);
@@ -141,10 +141,10 @@ index 80534016..3fb406f5 100644
  
    /*
 diff --git a/src/lib/server/runtime.ts b/src/lib/server/runtime.ts
-index c3517d3d..b92f33c7 100644
+index bb0f777..ba4d57a 100644
 --- a/src/lib/server/runtime.ts
 +++ b/src/lib/server/runtime.ts
-@@ -47,6 +47,7 @@ import { bootStorage, moveTick, storageTick } from "./storage-move";
+@@ -52,6 +52,7 @@ import { bootStorage, moveTick, storageTick } from "./storage-move";
  import { watchStorage } from "./storage-watch";
  import { testTiming } from "./test-timing";
  import { redeem } from "./tickets";
@@ -152,9 +152,9 @@ index c3517d3d..b92f33c7 100644
  import { pruneTransfer, swapAtBoot } from "./transfer";
  import { guardImportedOnBoot } from "./ts-import";
  import { checkForUpdate } from "./update";
-@@ -317,6 +318,12 @@ export function start(): void {
-    */
-   startCaptionIndex();
+@@ -326,6 +327,12 @@ export function start(): void {
+   // 録り終えた録画の実況のコメントを保存する (jikkyo-save.ts)。積んだ行は DB にあるので、止めても次の起動で続きから
+   startJikkyoSave();
  
 +  /*
 +   * **いっしょに観る (フォーク独自拡張17) のリンクを戻す** (together.ts)。
@@ -167,7 +167,7 @@ index c3517d3d..b92f33c7 100644
     * (restore-width.ts)。見た録画は覚えるので、2 回目からは録り終えた新しいぶんだけ見る
 diff --git a/src/lib/server/together.test.ts b/src/lib/server/together.test.ts
 new file mode 100644
-index 00000000..56fddc99
+index 0000000..56fddc9
 --- /dev/null
 +++ b/src/lib/server/together.test.ts
 @@ -0,0 +1,133 @@
@@ -306,7 +306,7 @@ index 00000000..56fddc99
 +});
 diff --git a/src/lib/server/together.ts b/src/lib/server/together.ts
 new file mode 100644
-index 00000000..f840ade4
+index 0000000..f840ade
 --- /dev/null
 +++ b/src/lib/server/together.ts
 @@ -0,0 +1,796 @@
@@ -1107,10 +1107,10 @@ index 00000000..f840ade4
 +  }
 +}
 diff --git a/src/lib/settings-sections.ts b/src/lib/settings-sections.ts
-index 793236b8..281deb29 100644
+index dab8bed..22a76b4 100644
 --- a/src/lib/settings-sections.ts
 +++ b/src/lib/settings-sections.ts
-@@ -39,6 +39,7 @@ export const SETTINGS_GROUPS = [
+@@ -40,6 +40,7 @@ export const SETTINGS_GROUPS = [
        { slug: "eew", label: "緊急地震速報" },
        { slug: "tv", label: "テレビのアプリ" },
        { slug: "jikkyo", label: "実況" },
@@ -1120,7 +1120,7 @@ index 793236b8..281deb29 100644
        { slug: "migrate-edcb", label: "EDCB からの引き継ぎ" },
 diff --git a/src/routes/api/together/+server.ts b/src/routes/api/together/+server.ts
 new file mode 100644
-index 00000000..d362fd63
+index 0000000..d362fd6
 --- /dev/null
 +++ b/src/routes/api/together/+server.ts
 @@ -0,0 +1,11 @@
@@ -1137,11 +1137,11 @@ index 00000000..d362fd63
 +}
 diff --git a/src/routes/api/together/host/+server.ts b/src/routes/api/together/host/+server.ts
 new file mode 100644
-index 00000000..2c0842fa
+index 0000000..77dce2d
 --- /dev/null
 +++ b/src/routes/api/together/host/+server.ts
 @@ -0,0 +1,40 @@
-+import { error, json } from "@sveltejs/kit";
++import { error, json, type RequestEvent } from "@sveltejs/kit";
 +
 +import { tokenRefusal } from "#lib/server/auth.js";
 +import { requestHost, TogetherError } from "#lib/server/together.js";
@@ -1157,7 +1157,7 @@ index 00000000..2c0842fa
 + * コードの期限を返す。アクセストークン (テレビのアプリ) では使えない
 + * (リンクは世帯どうしの資格になるので、ブラウザからの操作だけにする)
 + */
-+export async function POST(event) {
++export async function POST(event: RequestEvent) {
 +  const refused = tokenRefusal(event.locals);
 +  if (refused !== null) error(403, refused);
 +  let ttlSec = DEFAULT_TTL_SEC;
@@ -1183,11 +1183,11 @@ index 00000000..2c0842fa
 +}
 diff --git a/src/routes/api/together/join/+server.ts b/src/routes/api/together/join/+server.ts
 new file mode 100644
-index 00000000..ab1023a7
+index 0000000..b1ccdc1
 --- /dev/null
 +++ b/src/routes/api/together/join/+server.ts
 @@ -0,0 +1,40 @@
-+import { error, json } from "@sveltejs/kit";
++import { error, json, type RequestEvent } from "@sveltejs/kit";
 +
 +import { tokenRefusal } from "#lib/server/auth.js";
 +import { requestJoin, TogetherError } from "#lib/server/together.js";
@@ -1198,7 +1198,7 @@ index 00000000..ab1023a7
 + * 期限切れは 400、続けて間違えたときは 429。アクセストークンでは使えない
 + * (`host` と同じ)
 + */
-+export async function POST(event) {
++export async function POST(event: RequestEvent) {
 +  const refused = tokenRefusal(event.locals);
 +  if (refused !== null) error(403, refused);
 +  let code: unknown;
@@ -1229,11 +1229,11 @@ index 00000000..ab1023a7
 +}
 diff --git a/src/routes/api/together/name/+server.ts b/src/routes/api/together/name/+server.ts
 new file mode 100644
-index 00000000..4ae4eb7b
+index 0000000..70cb076
 --- /dev/null
 +++ b/src/routes/api/together/name/+server.ts
 @@ -0,0 +1,22 @@
-+import { error, json } from "@sveltejs/kit";
++import { error, json, type RequestEvent } from "@sveltejs/kit";
 +
 +import { tokenRefusal } from "#lib/server/auth.js";
 +import { setTogetherName } from "#lib/server/together.js";
@@ -1243,7 +1243,7 @@ index 00000000..4ae4eb7b
 + * ペアリングのときに相手へ渡る名前。本文の `name` (40 字まで)。
 + * アクセストークンでは使えない (`host` と同じ)
 + */
-+export async function POST(event) {
++export async function POST(event: RequestEvent) {
 +  const refused = tokenRefusal(event.locals);
 +  if (refused !== null) error(403, refused);
 +  let name: unknown;
@@ -1257,11 +1257,11 @@ index 00000000..4ae4eb7b
 +}
 diff --git a/src/routes/api/together/unlink/+server.ts b/src/routes/api/together/unlink/+server.ts
 new file mode 100644
-index 00000000..74da4453
+index 0000000..8799e5a
 --- /dev/null
 +++ b/src/routes/api/together/unlink/+server.ts
 @@ -0,0 +1,16 @@
-+import { error, json } from "@sveltejs/kit";
++import { error, json, type RequestEvent } from "@sveltejs/kit";
 +
 +import { tokenRefusal } from "#lib/server/auth.js";
 +import { requestUnlink, togetherView } from "#lib/server/together.js";
@@ -1271,14 +1271,14 @@ index 00000000..74da4453
 + * 再接続のトークンも捨てる。発行しただけのコードも取り下げる。
 + * アクセストークンでは使えない (`host` と同じ)
 + */
-+export function POST(event) {
++export function POST(event: RequestEvent) {
 +  const refused = tokenRefusal(event.locals);
 +  if (refused !== null) error(403, refused);
 +  requestUnlink();
 +  return json(togetherView());
 +}
 diff --git a/src/routes/live/+page.server.ts b/src/routes/live/+page.server.ts
-index 758dce86..41a05406 100644
+index bd9e5cc..0b84f86 100644
 --- a/src/routes/live/+page.server.ts
 +++ b/src/routes/live/+page.server.ts
 @@ -24,6 +24,7 @@ import { recordAiring } from "#lib/server/reservations.js";
@@ -1288,10 +1288,10 @@ index 758dce86..41a05406 100644
 +import { togetherPageState } from "#lib/server/together.js";
  import { liveStart, readKept, viewingOptions } from "#lib/server/viewing.js";
  
- import type { Actions } from "./$types";
-@@ -207,6 +208,12 @@ export function load(event) {
+ import type { Actions, PageServerLoad } from "./$types";
+@@ -207,6 +208,12 @@ export const load = ((event) => {
      jikkyoNg: current.jikkyoNg,
-     /** ニコニコと連携しているか (世帯で 1 つ)。しているときは、書き込みを公式のニコニコ実況へ送り、公式のコメントも受ける (`server/niconico-live.ts`) */
+     /** ニコニコと連携しているか (世帯で 1 つ)。しているときは、書き込みを公式のニコニコ実況へ送る (`server/niconico-live.ts`)。公式のコメントは連携していなくても受ける */
      niconico: linkState().state === "linked",
 +    /**
 +     * **いっしょに観る (フォーク独自拡張17) のリンク状態。** リンク中は共通の局
@@ -1300,13 +1300,13 @@ index 758dce86..41a05406 100644
 +     */
 +    together: togetherPageState(),
    };
- }
+ }) satisfies PageServerLoad;
  
 diff --git a/src/routes/live/+page.svelte b/src/routes/live/+page.svelte
-index a17a18da..6fc1b8e0 100644
+index 67b72cf..df41179 100644
 --- a/src/routes/live/+page.svelte
 +++ b/src/routes/live/+page.svelte
-@@ -113,6 +113,7 @@
+@@ -116,6 +116,7 @@
     */
    liveUpdates(["programs", "services"], {
      eew: (payload) => eew.receive(payload),
@@ -1314,7 +1314,7 @@ index a17a18da..6fc1b8e0 100644
    });
    $effect(() => {
      const ends = channels.flatMap((channel) =>
-@@ -267,8 +268,11 @@
+@@ -272,8 +273,11 @@
    /**
     * 局を選ぶ。形式はメニューの選択から決め直す (`pickFormat`)。音声は引き継がない (番組ごとに構成が変わる。
     * サーバが主音声に落とす)
@@ -1327,7 +1327,7 @@ index a17a18da..6fc1b8e0 100644
      if (video === null) return false;
      void player.tune(video, {
        channelType: channel.type,
-@@ -277,10 +281,75 @@
+@@ -282,10 +286,75 @@
        ...(channel.broadcast === "mpeg2"
          ? {}
          : { broadcast: channel.broadcast }),
@@ -1403,7 +1403,7 @@ index a17a18da..6fc1b8e0 100644
    /**
     * データ放送が主音声を替えた (`setMainAudioStream`。J:COM テレビのラジオ選局など)。PMT の音声の何本目か (`N:es`) を選ぶ。
     * 戻すとき (null) は、まだデータ放送の音声のままならふだんの音声へ。見ている人が「音声」で選び直していれば、そちらを残す
-@@ -1078,6 +1147,16 @@
+@@ -1090,6 +1159,16 @@
        <aside class="live-side">
          {@render asideTop()}
  
@@ -1420,12 +1420,12 @@ index a17a18da..6fc1b8e0 100644
          <!-- 番組表と同じ並び・同じ見た目。探す場所がずれないようにする -->
          <div role="group" class="type-tabs segmented">
            {#each types as type (type)}
-@@ -1136,11 +1215,17 @@
-               shown === JIKKYO_TAB
+@@ -1149,11 +1228,17 @@
                  ? ranking.forces?.get(channel.id)
-                 : undefined}
+                 : undefined,
+             )}
 +            <!-- いっしょに観るのリンク中は、共通でない局を選べなくする (フォーク独自拡張17) -->
-+            {@const blocked = blockedByTogether(channel)}
++            {const blocked = $derived(blockedByTogether(channel))}
              <li class="channel-item side-item">
                <button
                  type="button"
@@ -1438,7 +1438,7 @@ index a17a18da..6fc1b8e0 100644
                  onclick={() => {
                    select(channel);
                    backToPicture();
-@@ -1191,6 +1276,11 @@
+@@ -1204,6 +1289,11 @@
                          >{#if channel.now}・{/if}{/if}{channel.now?.name ?? ""}
                      </span>
                    {/if}
@@ -1450,7 +1450,7 @@ index a17a18da..6fc1b8e0 100644
                  </span>
                </button>
  
-@@ -1407,6 +1497,13 @@
+@@ -1420,6 +1510,13 @@
      font-variant-numeric: tabular-nums;
    }
    /* 勢いを読めないときの 1 行。一覧の行と同じ左の余白で、控えた字 */
@@ -1465,7 +1465,7 @@ index a17a18da..6fc1b8e0 100644
      margin: 0;
      /* 上はタブの下の余白 (`.type-tabs` の 8px) がそのまま空く。下も同じ 8px にして、タブと一覧の間の真ん中に置く */
 diff --git a/src/routes/settings/integrations/+page.svelte b/src/routes/settings/integrations/+page.svelte
-index 1e27b381..385f12ad 100644
+index dff1185..4c3cc01 100644
 --- a/src/routes/settings/integrations/+page.svelte
 +++ b/src/routes/settings/integrations/+page.svelte
 @@ -8,6 +8,7 @@
@@ -1486,7 +1486,7 @@ index 1e27b381..385f12ad 100644
  <div id="migrate-edcb" data-part><MigrateEdcb {data} /></div>
 diff --git a/src/routes/settings/integrations/Together.svelte b/src/routes/settings/integrations/Together.svelte
 new file mode 100644
-index 00000000..4c9ed0db
+index 0000000..4c9ed0d
 --- /dev/null
 +++ b/src/routes/settings/integrations/Together.svelte
 @@ -0,0 +1,264 @@
