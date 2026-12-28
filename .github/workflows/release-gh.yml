@@ -11,7 +11,7 @@
 name: release-gh
 on:
   schedule:
-    - cron: "0 21 * * *" # 06:00 JST
+    - cron: "0 */3 * * *" # 3時間ごと (JST 00:00/03:00/06:00/…/21:00)
   workflow_dispatch:
     inputs:
       upstream:
