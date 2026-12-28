@@ -119,6 +119,13 @@ export const config = {
   agentUrl: str("TUNER_AGENT_URL", ""),
 
   /**
+   * いっしょに観る (選局連動。フォーク独自拡張17) の中継サーバ (denpa-relay) の場所。
+   * ペアリングコードの突き合わせと、リンクしたペアの間の受け渡しだけをする。
+   * テストで手元の中継に向けるときだけ差し替える
+   */
+  togetherRelay: str("DENPA_TOGETHER_RELAY", "wss://relay.example.com"),
+
+  /**
    * チューナーの取り合いの順。**大きいほうが先になる。**
    *
    * **番号はこちらが全部決める。** 下限も、特別扱いされる値も無い

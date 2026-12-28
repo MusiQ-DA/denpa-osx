@@ -113,6 +113,7 @@
    */
   liveUpdates(["programs", "services"], {
     eew: (payload) => eew.receive(payload),
+    together: (payload) => onTogetherEvent(payload),
   });
   $effect(() => {
     const ends = channels.flatMap((channel) =>
@@ -267,8 +268,11 @@
   /**
    * 局を選ぶ。形式はメニューの選択から決め直す (`pickFormat`)。音声は引き継がない (番組ごとに構成が変わる。
    * サーバが主音声に落とす)
+   *
+   * `viaTogether` はいっしょに観る (フォーク独自拡張17) の追随。印を付けて送ると、
+   * サーバはリンクへ送り返さない (ループ防止)
    */
-  function select(channel: LiveChannel): boolean {
+  function select(channel: LiveChannel, viaTogether = false): boolean {
     if (video === null) return false;
     void player.tune(video, {
       channelType: channel.type,
@@ -277,8 +281,73 @@
       ...(channel.broadcast === "mpeg2"
         ? {}
         : { broadcast: channel.broadcast }),
+      ...(viaTogether ? { via: "together" as const } : {}),
     });
     return true;
+  }
+
+  /**
+   * **いっしょに観る (フォーク独自拡張17) のリンク状態** (サーバが load で渡す)。
+   * リンク中は、共通の局 (両方の denpa にあって両方で復号できる局) だけを選べる
+   */
+  const together = $derived(data.together);
+  const togetherCommon = $derived(new Set(together.common));
+  /** リンク中に選べない局か (相手に無いか、どちらかで復号できない) */
+  function blockedByTogether(channel: LiveChannel): boolean {
+    return (
+      together.linked &&
+      !togetherCommon.has(
+        `${channel.type}:${channel.networkId}:${channel.serviceId}`,
+      )
+    );
+  }
+
+  /** 相手の選局の知らせ (追随した・できなかった)。少し出して消す */
+  let peerNote = $state<string | null>(null);
+  let peerNoteTimer: ReturnType<typeof setTimeout> | null = null;
+  function showPeerNote(text: string): void {
+    peerNote = text;
+    if (peerNoteTimer !== null) clearTimeout(peerNoteTimer);
+    peerNoteTimer = setTimeout(() => {
+      peerNote = null;
+    }, 8000);
+  }
+
+  /**
+   * サーバからの `together` の知らせを受ける。状態が変わったら読み直し、
+   * 相手の選局 (`tune`) には印つきの選局で追随する (送り返さない)。
+   * 共通でない局の選局 (`peer-tune`) は文だけ出す
+   */
+  function onTogetherEvent(payload: unknown): void {
+    const notice = payload as {
+      kind?: string;
+      key?: { type: string; networkId: number; serviceId: number };
+      name?: string | null;
+    } | null;
+    if (notice === null || typeof notice !== "object") return;
+    if (notice.kind === "state") {
+      reload();
+      return;
+    }
+    if (notice.key === undefined) return;
+    if (notice.kind === "tune") {
+      const found = channels.find(
+        (c) =>
+          c.type === notice.key?.type &&
+          c.networkId === notice.key?.networkId &&
+          c.serviceId === notice.key?.serviceId,
+      );
+      if (found !== undefined && select(found, true)) {
+        showPeerNote(`相手に合わせて「${found.name}」に切り替えました`);
+        backToPicture();
+      } else {
+        showPeerNote("相手が選んだ局をこちらでは選べませんでした");
+      }
+    } else if (notice.kind === "peer-tune") {
+      showPeerNote(
+        `相手は「${notice.name ?? "別の局"}」を選びました (共通の局ではないため追随しません)`,
+      );
+    }
   }
 
   /**
@@ -1078,6 +1147,16 @@
       <aside class="live-side">
         {@render asideTop()}
 
+        <!--
+          **いっしょに観る (フォーク独自拡張17) のリンク中表示。** リンク中は共通の局だけ
+          選べる (相手に無い局は下の一覧で無効になる)。相手の選局の知らせもここに出す
+        -->
+        {#if together.linked || peerNote !== null}
+          <p class="together-note" data-testid="live-together">
+            {#if together.linked}いっしょに観る: {together.peerName ?? "相手"} とリンク中{/if}{#if peerNote !== null}<br
+              />{peerNote}{/if}
+          </p>
+        {/if}
         <!-- 番組表と同じ並び・同じ見た目。探す場所がずれないようにする -->
         <div role="group" class="type-tabs segmented">
           {#each types as type (type)}
@@ -1136,11 +1215,17 @@
               shown === JIKKYO_TAB
                 ? ranking.forces?.get(channel.id)
                 : undefined}
+            <!-- いっしょに観るのリンク中は、共通でない局を選べなくする (フォーク独自拡張17) -->
+            {@const blocked = blockedByTogether(channel)}
             <li class="channel-item side-item">
               <button
                 type="button"
                 bind:this={rows[channel.id]}
                 class="channel"
+                disabled={blocked}
+                title={blocked
+                  ? "相手の denpa では観られないため、リンク中は選べません"
+                  : undefined}
                 onclick={() => {
                   select(channel);
                   backToPicture();
@@ -1190,6 +1275,11 @@
                           {force}</span
                         >{#if channel.now}・{/if}{/if}{channel.now?.name ?? ""}
                     </span>
+                  {/if}
+                  {#if blocked}
+                    <span class="channel-now broadcast"
+                      >相手の denpa では観られません</span
+                    >
                   {/if}
                 </span>
               </button>
@@ -1407,6 +1497,13 @@
     font-variant-numeric: tabular-nums;
   }
   /* 勢いを読めないときの 1 行。一覧の行と同じ左の余白で、控えた字 */
+  /* いっしょに観るのリンク中表示 (フォーク独自拡張17)。置き方は `.ranking-note` と同じ */
+  .together-note {
+    margin: 0;
+    padding: 0 var(--dp-space-3) var(--dp-space-2);
+    font-size: var(--dp-text-xs);
+    color: var(--dp-muted);
+  }
   .ranking-note {
     margin: 0;
     /* 上はタブの下の余白 (`.type-tabs` の 8px) がそのまま空く。下も同じ 8px にして、タブと一覧の間の真ん中に置く */

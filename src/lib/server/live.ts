@@ -169,6 +169,7 @@ import { hasVideo, programs, recordings, services } from "./schema";
 import { LastingScramble, mediaPids } from "./scramble";
 import { settings } from "./settings";
 import { chunks, endInput, lines, sideOutput } from "./stream";
+import { noteLocalTune } from "./together";
 import { perDevice, transcodeRoom } from "./transcode";
 import {
   openWhenFree,
@@ -5640,6 +5641,11 @@ type Asked =
        * 「放送のまま」を選局の前から HEVC の詰め替えとして受ける (`liveForm`)。確かめるのは PMT を読んでから
        */
       broadcast: BroadcastCodec;
+      /**
+       * いっしょに観る (フォーク独自拡張17) でリンク相手の選局に追随した印 (`TuneCommand.via`)。
+       * 付いている選局はリンクへ送り返さない (ループ防止。`together.noteLocalTune`)
+       */
+      via: "together" | undefined;
     }
   | ChaseAsked;
 
@@ -5733,6 +5739,8 @@ export function parseCommand(message: Record<string, unknown>): Asked | null {
         playable: parsePlayable(message["playable"]),
         // 画面が前の答えで受け取った放送のコーデック (`Tuned.broadcast`)。ほかの値は MPEG-2
         broadcast: message["broadcast"] === "hevc" ? "hevc" : "mpeg2",
+        // いっしょに観るの追随の印 (フォーク独自拡張17)。ほかの値は手で選んだ選局として扱う
+        via: message["via"] === "together" ? "together" : undefined,
       };
     }
     default:
@@ -6100,6 +6108,21 @@ export function attend(connection: Connection): void {
     leave();
     current = watch(want(), viewer, release, reserved);
     dropWarm(serviceId, current);
+    /*
+     * **いっしょに観る (フォーク独自拡張17): 選局をリンク相手へ知らせる。**
+     * 局の同一性は放送識別子で伝える (内部 ID は相手のインスタンスでは違う局を指す)。
+     * 相手由来の選局 (`asked.via`) と共通でない局は `noteLocalTune` が止める。
+     * 局の行が無い (サービス表に無い) ときは識別子を作れないので知らせない
+     */
+    if (row !== undefined)
+      noteLocalTune(
+        {
+          type: row.type,
+          networkId: row.network_id,
+          serviceId: row.service_id,
+        },
+        asked.via,
+      );
   };
 
   /*

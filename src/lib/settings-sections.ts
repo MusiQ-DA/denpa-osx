@@ -39,6 +39,7 @@ export const SETTINGS_GROUPS = [
       { slug: "eew", label: "緊急地震速報" },
       { slug: "tv", label: "テレビのアプリ" },
       { slug: "jikkyo", label: "実況" },
+      { slug: "together", label: "いっしょに観る" },
       { slug: "ranking", label: "番組ランキング" },
       { slug: "migrate", label: "EPGStation からの引き継ぎ" },
       { slug: "migrate-edcb", label: "EDCB からの引き継ぎ" },

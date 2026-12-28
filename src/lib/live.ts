@@ -486,6 +486,12 @@ type TuneCommand = {
    * 無ければ H.264 にする (`server/live.ts` の `rungCodec`)。省くと `codec` と H.264
    */
   playable?: LiveCodec[];
+  /**
+   * **いっしょに観る (フォーク独自拡張17) で、リンク相手の選局に追随した印。**
+   * 付いている選局はサーバがリンクへ送り返さない (ループ防止)。手で選んだ
+   * 選局には付かない。cookie には残さない (`player/core.svelte.ts` の `remember` はこの欄を読まない)
+   */
+  via?: "together";
 };
 
 /** WebSocket の宛先 */
@@ -520,6 +526,12 @@ export interface Tuned {
    * (`server/live.ts` の `attend`)、4K の局 (TLV) は局の行の `transport` で決める
    */
   broadcast?: BroadcastCodec;
+  /**
+   * **いっしょに観る (フォーク独自拡張17) で、リンク相手の選局に追随した印** (`TuneCommand.via`)。
+   * 選局の指示にそのまま写る。繋ぎ直しで送り直すときも付いたまま (相手の選局で開いた局を
+   * 開き直しただけで、自分の選局として送り返さないため)
+   */
+  via?: "together";
 }
 
 /**

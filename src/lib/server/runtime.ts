@@ -47,6 +47,7 @@ import { bootStorage, moveTick, storageTick } from "./storage-move";
 import { watchStorage } from "./storage-watch";
 import { testTiming } from "./test-timing";
 import { redeem } from "./tickets";
+import { startTogether } from "./together";
 import { pruneTransfer, swapAtBoot } from "./transfer";
 import { guardImportedOnBoot } from "./ts-import";
 import { checkForUpdate } from "./update";
@@ -316,6 +317,12 @@ export function start(): void {
    * 起動から 1 分待ってから始め、1 本読むたびに同じだけ待つ
    */
   startCaptionIndex();
+
+  /*
+   * **いっしょに観る (フォーク独自拡張17) のリンクを戻す** (together.ts)。
+   * 前の起動でリンクしたままなら中継へ繋ぎ直す。リンクが無ければ何もしない
+   */
+  startTogether();
 
   /*
    * 番組名を半角に寄せて取り込んでいた頃の録画を、元の TS の EIT から放送のとおりの幅に戻す

@@ -8,6 +8,7 @@
   import MigrateEdcb from "./MigrateEdcb.svelte";
   import Notifications from "./Notifications.svelte";
   import Ranking from "./Ranking.svelte";
+  import Together from "./Together.svelte";
   import Transfer from "./Transfer.svelte";
   import TsImport from "./TsImport.svelte";
   import Tv from "./Tv.svelte";
@@ -62,6 +63,7 @@
 <div id="eew" data-part><Eew {data} {form} /></div>
 <div id="tv" data-part><Tv {data} /></div>
 <div id="jikkyo" data-part><Jikkyo {data} /></div>
+<div id="together" data-part><Together /></div>
 <div id="ranking" data-part><Ranking {data} /></div>
 <div id="migrate" data-part><Migrate {data} /></div>
 <div id="migrate-edcb" data-part><MigrateEdcb {data} /></div>

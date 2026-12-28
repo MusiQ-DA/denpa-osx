@@ -47,11 +47,31 @@ export type DenpaEvent =
    * 映像を出している画面 (ライブ・追っかけ・観る画面) とテレビのアプリが、文を出して音を鳴らし、`tune` なら NHK総合に切り替える。
    * 繋がったときは `hello` のすぐあとに、持っている `tag` ごとの最後の通知を `replay` で送り直す (`api/events`)
    */
-  | "eew";
+  | "eew"
+  /**
+   * **いっしょに観る (選局連動) の知らせ** (フォーク独自拡張17、`server/together.ts`)。中身は `TogetherNotice`。
+   * リンクの状態が変わった (`state`)・相手の選局に追随する (`tune`)・相手が選局したが追随しない (`peer-tune`)
+   */
+  | "together";
 
 /** `chapters` イベントの中身 */
 export interface ChaptersChanged {
   recordingId: number;
+}
+
+/** `together` イベントの中身 (フォーク独自拡張17) */
+export interface TogetherNotice {
+  /**
+   * `state` はリンクの状態が変わった (画面は読み直す)。`tune` は相手の選局に追随する。
+   * `peer-tune` は相手が選局したが共通の局でないため追随しない (表示だけ)
+   */
+  kind: "state" | "tune" | "peer-tune";
+  /** `tune`・`peer-tune` のときの局 (放送識別子。内部 ID はインスタンスごとに違うので使わない) */
+  key?: { type: string; networkId: number; serviceId: number };
+  /** その局の名前 (相手か自分の局一覧での名前)。分からなければ null */
+  name?: string | null;
+  /** `peer-tune` で追随したか (`tune` のときは常に追随する) */
+  followed?: boolean;
 }
 
 /** `yielded` イベントの中身 */

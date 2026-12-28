@@ -24,6 +24,7 @@ import { recordAiring } from "#lib/server/reservations.js";
 import { programs, services as stations } from "#lib/server/schema.js";
 import { settings } from "#lib/server/settings.js";
 import { issue } from "#lib/server/tickets.js";
+import { togetherPageState } from "#lib/server/together.js";
 import { liveStart, readKept, viewingOptions } from "#lib/server/viewing.js";
 
 import type { Actions } from "./$types";
@@ -207,6 +208,12 @@ export function load(event) {
     jikkyoNg: current.jikkyoNg,
     /** ニコニコと連携しているか (世帯で 1 つ)。しているときは、書き込みを公式のニコニコ実況へ送り、公式のコメントも受ける (`server/niconico-live.ts`) */
     niconico: linkState().state === "linked",
+    /**
+     * **いっしょに観る (フォーク独自拡張17) のリンク状態。** リンク中は共通の局
+     * (放送識別子の目印 `common`) だけを選べるようにする。状態が変わったら
+     * サーバが `together` の通知を出すので、画面は読み直して取り直す
+     */
+    together: togetherPageState(),
   };
 }
 
