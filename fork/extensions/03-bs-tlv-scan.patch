@@ -59,7 +59,7 @@ index 085f5b4c..a3bf7a80 100644
  export function channelName(
    type: SatelliteType,
 diff --git a/src/lib/server/scan.ts b/src/lib/server/scan.ts
-index 927e593d..5ed2fd21 100644
+index 23428bd8..988b69eb 100644
 --- a/src/lib/server/scan.ts
 +++ b/src/lib/server/scan.ts
 @@ -30,7 +30,11 @@
@@ -77,7 +77,7 @@ index 927e593d..5ed2fd21 100644
    type Network,
 @@ -65,7 +69,13 @@ import { orm } from "./db";
  import { savePrograms, settle, sync, typeRank, unlistType } from "./epg";
- import { collectOnce } from "./epg-collect";
+ import { collectChanged } from "./epg-collect";
  import { emit } from "./events";
 -import { knownNames, readLineup, type SatelliteType } from "./satellite";
 +import {
@@ -115,7 +115,7 @@ index 927e593d..5ed2fd21 100644
    };
    if (reader.complete)
      return {
-@@ -928,7 +940,8 @@ class Scanner {
+@@ -960,7 +972,8 @@ class Scanner {
      const known = knownNames(current);
      const lineup = await readLineup(
        type,
@@ -125,7 +125,7 @@ index 927e593d..5ed2fd21 100644
        {
          timeout: TUNE_TIMEOUT,
          abort: this.aborter.signal,
-@@ -940,15 +953,18 @@ class Scanner {
+@@ -972,15 +985,18 @@ class Scanner {
      );
      for (const line of lineup.log) this.onProgress({ line });
      if (this.aborted) return;
@@ -147,7 +147,7 @@ index 927e593d..5ed2fd21 100644
      this.lineups.add(type);
      const services = lineup.channels.reduce(
        (sum, entry) => sum + entry.services.length,
-@@ -961,14 +977,115 @@ class Scanner {
+@@ -993,14 +1009,115 @@ class Scanner {
      });
    }
  

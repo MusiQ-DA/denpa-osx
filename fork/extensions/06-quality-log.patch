@@ -1,6 +1,6 @@
 diff --git a/drizzle/0067_complete_wilson_fisk.sql b/drizzle/0067_complete_wilson_fisk.sql
 new file mode 100644
-index 0000000..b4b2e0e
+index 00000000..b4b2e0e0
 --- /dev/null
 +++ b/drizzle/0067_complete_wilson_fisk.sql
 @@ -0,0 +1,32 @@
@@ -39,7 +39,7 @@ index 0000000..b4b2e0e
 \ No newline at end of file
 diff --git a/drizzle/meta/0067_snapshot.json b/drizzle/meta/0067_snapshot.json
 new file mode 100644
-index 0000000..27ef567
+index 00000000..27ef567d
 --- /dev/null
 +++ b/drizzle/meta/0067_snapshot.json
 @@ -0,0 +1,3688 @@
@@ -3733,10 +3733,10 @@ index 0000000..27ef567
 +}
 \ No newline at end of file
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index ee4e2a3..ea2bd53 100644
+index 88ea1ede..24e9986d 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -463,6 +463,13 @@
+@@ -470,6 +470,13 @@
        "when": 1797042405810,
        "tag": "0066_furry_skullbuster",
        "breakpoints": true
@@ -3752,7 +3752,7 @@ index ee4e2a3..ea2bd53 100644
  }
 \ No newline at end of file
 diff --git a/src/lib/playback-log.test.ts b/src/lib/playback-log.test.ts
-index 859f94a..49d2157 100644
+index 859f94a3..49d2157a 100644
 --- a/src/lib/playback-log.test.ts
 +++ b/src/lib/playback-log.test.ts
 @@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -3797,7 +3797,7 @@ index 859f94a..49d2157 100644
 +  });
 +});
 diff --git a/src/lib/playback-log.ts b/src/lib/playback-log.ts
-index 717da3f..5e8b3f4 100644
+index 717da3fc..5e8b3f41 100644
 --- a/src/lib/playback-log.ts
 +++ b/src/lib/playback-log.ts
 @@ -176,11 +176,26 @@ export function loadPlayback(): PlaybackEvent[] {
@@ -3828,7 +3828,7 @@ index 717da3f..5e8b3f4 100644
    const next = pushPlayback(list, event);
    if (next.length !== list.length || next.at(-1) !== list.at(-1))
 diff --git a/src/lib/player/core-recording.svelte.ts b/src/lib/player/core-recording.svelte.ts
-index 701fc5c..e72b2a3 100644
+index 62119e79..3d5ab104 100644
 --- a/src/lib/player/core-recording.svelte.ts
 +++ b/src/lib/player/core-recording.svelte.ts
 @@ -72,6 +72,7 @@ import type { Handover } from "#lib/player/handover.js";
@@ -3849,10 +3849,10 @@ index 701fc5c..e72b2a3 100644
    const rec = $derived(options.recording());
    /** 映像を入れる箱。canvas で描くときは映像の canvas をここに差し込み、BML はこれを動かす (`DataBroadcast` の `placeVideo`) */
 diff --git a/src/lib/player/core.svelte.ts b/src/lib/player/core.svelte.ts
-index af2ed4e..a381aa4 100644
+index 3f9137b5..285ee75a 100644
 --- a/src/lib/player/core.svelte.ts
 +++ b/src/lib/player/core.svelte.ts
-@@ -118,6 +118,10 @@ import {
+@@ -125,6 +125,10 @@ import {
    type Still,
  } from "#lib/player/mse-sink.js";
  import { Note } from "#lib/player/notes.svelte.js";
@@ -3863,7 +3863,7 @@ index af2ed4e..a381aa4 100644
  import type { RawEngine } from "#lib/raw/engine.js";
  import type { GrabSize, RawInput } from "#lib/raw/messages.js";
  import {
-@@ -396,6 +400,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -405,6 +409,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
    /** 映像の無い局でデータ放送を自動で開いたか。閉じたあとに開き直さない。局を替えたら (`tune` の `keepList` が false) 下ろす */
    let openedVideoless = false;
    const adapter = new RungAdapter();
@@ -3872,7 +3872,7 @@ index af2ed4e..a381aa4 100644
    /** 放送に対する遅れの伸び (`AdaptSample.lag`)。リクエストし直すたびに測り直す */
    const lagMeter = new LagMeter();
    /** 測った回線の速さ (`AdaptSample.capacity`。`probeLink`)。まだ測っていなければ null */
-@@ -717,6 +723,64 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -726,6 +732,64 @@ export function playbackCore(options: PlaybackCoreOptions) {
     * ([stream.md](../../../docs/stream.md#一瞬止まって遅延が増えていく))
     */
    let stalls = $state(0);
@@ -3937,7 +3937,7 @@ index af2ed4e..a381aa4 100644
    /** 映した 1 枚ごとに `pace` を回した最後の時刻 (ms。`PACE_EVERY`) */
    let pacedAt = 0;
    /**
-@@ -1757,6 +1821,9 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -1766,6 +1830,9 @@ export function playbackCore(options: PlaybackCoreOptions) {
     * 必要は無い (`setAudio`)。MediaSource を作り直す `start` からも通る
     */
    function clear(): void {
@@ -3947,7 +3947,7 @@ index af2ed4e..a381aa4 100644
      // 前の MSE に並んでいる塊は足さない (`ours`)。開く前なら、開いても何もしない
      sink?.destroy();
      sink = null;
-@@ -1800,6 +1867,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -1809,6 +1876,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
     * @param keepList 選んでいる字幕を残すか (`forget`)。同じ局へ繋ぎ直すときだけ true
     */
    function reset(keepList = false): void {
@@ -3955,7 +3955,7 @@ index af2ed4e..a381aa4 100644
      feed.close();
      forget(keepList);
    }
-@@ -2316,6 +2384,18 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2360,6 +2428,18 @@ export function playbackCore(options: PlaybackCoreOptions) {
      target: Tuned,
      keepList = false,
    ): Promise<void> {
@@ -3974,7 +3974,7 @@ index af2ed4e..a381aa4 100644
      chase = null;
  
      // 別の局へ移るなら、カードの番号は選局したエージェントから知らされ直す (`card`)
-@@ -2351,6 +2431,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2395,6 +2475,8 @@ export function playbackCore(options: PlaybackCoreOptions) {
      keepList = false,
      broadcast?: BroadcastCodec,
    ): Promise<void> {
@@ -3983,7 +3983,7 @@ index af2ed4e..a381aa4 100644
      tuned = null;
      // 追っかけは局を選ばない。待っていた選局の答え (`closing`) はもう来ないので、データ放送は閉じない
      closing = null;
-@@ -2523,6 +2605,16 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2567,6 +2649,16 @@ export function playbackCore(options: PlaybackCoreOptions) {
      dropSpare();
      startup = { at: performance.now() };
      element = video;
@@ -4000,17 +4000,17 @@ index af2ed4e..a381aa4 100644
      left = false;
      // リクエストし直すのはこれ。観終えるのを待っていたなら、もう待たない (`resumeChase`)
      stopResuming();
-@@ -2549,6 +2641,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
+@@ -2591,6 +2683,7 @@ export function playbackCore(options: PlaybackCoreOptions) {
      }
      // 数え直す。再エンコードでも MediaSource から作り直しになるので、前の数は続きではない
      stalls = 0;
 +    quality.stallsMark = 0;
      // 段を決めるのに測った値も捨てる (`forgetMeasures`)。`tuned` が来るまでは決めない
      awaiting = true;
-     forgetMeasures(Date.now());
+     matched = null;
 diff --git a/src/lib/quality-report.ts b/src/lib/quality-report.ts
 new file mode 100644
-index 0000000..fc6d315
+index 00000000..fc6d3152
 --- /dev/null
 +++ b/src/lib/quality-report.ts
 @@ -0,0 +1,86 @@
@@ -4101,10 +4101,10 @@ index 0000000..fc6d315
 +  post({ kind: "summary", device: deviceLabel(), ...summary });
 +}
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index ea507a3..28aede6 100644
+index b23c4b2f..855af8f6 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
-@@ -2277,6 +2277,10 @@ class Session {
+@@ -2291,6 +2291,10 @@ class Session {
    private light: Light = { half: false, gpu: false };
    /** いまの ffmpeg がソフトウェアでエンコードしているか (`lighten` で GPU に移せるかを見る) */
    private software = false;
@@ -4115,7 +4115,7 @@ index ea507a3..28aede6 100644
    /** エンコードの遅れを数える (`lighten`) */
    private readonly lag = new EncodeLag();
  
-@@ -2315,6 +2319,41 @@ class Session {
+@@ -2329,6 +2333,41 @@ class Session {
      );
    }
  
@@ -4157,7 +4157,7 @@ index ea507a3..28aede6 100644
    /**
     * いまの ffmpeg が映像をエンコードせずに写しているか (TS で送る 4K の局の `hevc`。`copiesVideo`)。
     * 映像のコーデックは PMT を読んでから決まるので、ffmpeg を起こすたびに決め直す (`runEncode`)
-@@ -2852,6 +2891,7 @@ class Session {
+@@ -2880,6 +2919,7 @@ class Session {
          this.noMedia = null;
          this.copied = copiesVideo(this.transport, video, this.codec);
          this.software = hw === null && !this.copied;
@@ -4165,7 +4165,7 @@ index ea507a3..28aede6 100644
          // 遅れと速さは ffmpeg ごとに数え直す (前の ffmpeg の遅れと、起こし直した直後の速さを合わせない)
          this.lag.reset();
          this.meter = new SpeedMeter();
-@@ -4004,6 +4044,7 @@ class Session {
+@@ -4055,6 +4095,7 @@ class Session {
        if (viewer.side === true) this.tellOne(viewer, { type: "ended" });
      // 選び直しで同じ目印の新しいものが載っていたら、そちらは消さない
      if (sessions.get(this.id) === this) sessions.delete(this.id);
@@ -4173,7 +4173,7 @@ index ea507a3..28aede6 100644
      for (const fn of this.stopping.splice(0)) fn();
      this.settle();
      this.formatKnown();
-@@ -4350,6 +4391,87 @@ export const key = (
+@@ -4411,6 +4452,87 @@ export const key = (
    `${type}:${channel}:${serviceId}:${form === "raw" ? "*" : audio.id}:${form}:${track}${pin === null ? "" : `@${pin}`}${rung === 0 ? "" : `~${rung}`}${keepsTs ? "!ts" : ""}`;
  const sessions = new Map<string, Session>();
  
@@ -4263,7 +4263,7 @@ index ea507a3..28aede6 100644
   * Windows と Mac をスリープさせないかを決める (`power.ts`)
 diff --git a/src/lib/server/quality.test.ts b/src/lib/server/quality.test.ts
 new file mode 100644
-index 0000000..c79c345
+index 00000000..c79c3458
 --- /dev/null
 +++ b/src/lib/server/quality.test.ts
 @@ -0,0 +1,141 @@
@@ -4410,7 +4410,7 @@ index 0000000..c79c345
 +});
 diff --git a/src/lib/server/quality.ts b/src/lib/server/quality.ts
 new file mode 100644
-index 0000000..04cb4e7
+index 00000000..04cb4e7a
 --- /dev/null
 +++ b/src/lib/server/quality.ts
 @@ -0,0 +1,336 @@
@@ -4751,10 +4751,10 @@ index 0000000..04cb4e7
 +  }
 +}
 diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
-index 20752c9..793bb60 100644
+index c0b19d52..ca79c676 100644
 --- a/src/lib/server/schema.ts
 +++ b/src/lib/server/schema.ts
-@@ -1612,6 +1612,73 @@ export const agentFaults = sqliteTable(
+@@ -1637,6 +1637,73 @@ export const agentFaults = sqliteTable(
    ],
  );
  
@@ -4829,7 +4829,7 @@ index 20752c9..793bb60 100644
   * **つないだチューナーエージェント** (`agents.ts`。1 台 1 行)。
   *
 diff --git a/src/lib/settings-sections.ts b/src/lib/settings-sections.ts
-index 65a80b5..dab8bed 100644
+index 65a80b55..dab8bedc 100644
 --- a/src/lib/settings-sections.ts
 +++ b/src/lib/settings-sections.ts
 @@ -55,6 +55,7 @@ export const SETTINGS_GROUPS = [
@@ -4842,7 +4842,7 @@ index 65a80b5..dab8bed 100644
  ] as const satisfies readonly {
 diff --git a/src/routes/api/playback/quality/+server.ts b/src/routes/api/playback/quality/+server.ts
 new file mode 100644
-index 0000000..31462b5
+index 00000000..31462b58
 --- /dev/null
 +++ b/src/routes/api/playback/quality/+server.ts
 @@ -0,0 +1,28 @@
@@ -4875,7 +4875,7 @@ index 0000000..31462b5
 +  return new Response(null, { status: kept ? 204 : 400 });
 +};
 diff --git a/src/routes/settings/general/Diagnostics.svelte b/src/routes/settings/general/Diagnostics.svelte
-index 2a9e0f8..48e7b72 100644
+index 2a9e0f83..48e7b72a 100644
 --- a/src/routes/settings/general/Diagnostics.svelte
 +++ b/src/routes/settings/general/Diagnostics.svelte
 @@ -23,6 +23,7 @@
@@ -5037,7 +5037,7 @@ index 2a9e0f8..48e7b72 100644
  
  <style>
 diff --git a/src/routes/settings/general/diagnostics.server.ts b/src/routes/settings/general/diagnostics.server.ts
-index 5085fd9..f2eed30 100644
+index 5085fd95..f2eed300 100644
 --- a/src/routes/settings/general/diagnostics.server.ts
 +++ b/src/routes/settings/general/diagnostics.server.ts
 @@ -9,6 +9,7 @@ import {

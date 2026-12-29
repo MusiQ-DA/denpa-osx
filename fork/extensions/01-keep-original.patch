@@ -1,5 +1,5 @@
 diff --git a/docs/encode.md b/docs/encode.md
-index 93c74f4..1b33ba6 100644
+index 909f2a10..73d94c64 100644
 --- a/docs/encode.md
 +++ b/docs/encode.md
 @@ -20,6 +20,13 @@ CM のチャプターも字幕トラックも付きません (どちらもエン
@@ -18,7 +18,7 @@ index 93c74f4..1b33ba6 100644
  **GPU が見えれば、起動時に自分で見つけて使います。** コンテナに `/dev/dri` を渡してあれば、
 diff --git a/drizzle/0066_furry_skullbuster.sql b/drizzle/0066_furry_skullbuster.sql
 new file mode 100644
-index 0000000..b036da6
+index 00000000..b036da64
 --- /dev/null
 +++ b/drizzle/0066_furry_skullbuster.sql
 @@ -0,0 +1,4 @@
@@ -29,7 +29,7 @@ index 0000000..b036da6
 \ No newline at end of file
 diff --git a/drizzle/meta/0066_snapshot.json b/drizzle/meta/0066_snapshot.json
 new file mode 100644
-index 0000000..44b308e
+index 00000000..8cac9b44
 --- /dev/null
 +++ b/drizzle/meta/0066_snapshot.json
 @@ -0,0 +1,3473 @@
@@ -3508,10 +3508,10 @@ index 0000000..44b308e
 +}
 \ No newline at end of file
 diff --git a/drizzle/meta/_journal.json b/drizzle/meta/_journal.json
-index 6f3d473..ee4e2a3 100644
+index 9219a83b..88ea1ede 100644
 --- a/drizzle/meta/_journal.json
 +++ b/drizzle/meta/_journal.json
-@@ -456,6 +456,13 @@
+@@ -463,6 +463,13 @@
        "when": 1798351682006,
        "tag": "0065_jikkyo-other-airings",
        "breakpoints": true
@@ -3527,7 +3527,7 @@ index 6f3d473..ee4e2a3 100644
  }
 \ No newline at end of file
 diff --git a/src/lib/components/ProgramActions.svelte b/src/lib/components/ProgramActions.svelte
-index 148f79d..17dae27 100644
+index 148f79d7..17dae274 100644
 --- a/src/lib/components/ProgramActions.svelte
 +++ b/src/lib/components/ProgramActions.svelte
 @@ -78,6 +78,8 @@
@@ -3572,8 +3572,41 @@ index 148f79d..17dae27 100644
 +    gap: 0.35rem;
 +  }
 +</style>
+diff --git a/src/lib/server/agent-channels-migration.test.ts b/src/lib/server/agent-channels-migration.test.ts
+index 7f8fc85e..9b7b4f07 100644
+--- a/src/lib/server/agent-channels-migration.test.ts
++++ b/src/lib/server/agent-channels-migration.test.ts
+@@ -119,16 +119,17 @@ describe("0039_agent-channels", () => {
+     const { agents, channelReception } = await import("./schema");
+     const agent = orm().select().from(agents).get()!;
+     const after = new Database(config.dbPath);
+-    // 上げたあとの予約には、人が決めた時刻 (0051。足す前の行は 0)、引き取る前の形、予約を移した時刻 (0056) の列が足される
++    // 上げたあとの予約には、人が決めた時刻 (0051。足す前の行は 0)、引き取る前の形、予約を移した時刻 (0056)、元の TS を残すか (フォークの独自拡張 0066) の列が足される
+     expect(rows(after, "reservations")).toEqual(
+       before.reservations.map((row) => ({
+         ...row,
+         decided_at: 0,
+         claimed_from: null,
+         retimed_at: null,
++        keep_original: null,
+       })),
+     );
+-    // 上げたあとの録画には、録ったエージェントの列 (0040)・取り込んだ元の TS の列 (0049)・削除の理由 (0059)・ドロップのか所 (0063) が null で、
++    // 上げたあとの録画には、録ったエージェントの列 (0040)・取り込んだ元の TS の列 (0049)・削除の理由 (0059)・ドロップのか所 (0063)・元の TS を残すかとドロップの集計 (フォークの独自拡張 0066) が null で、
+     // 保存先に置くのを待っている印 (0058) が 0 で足される
+     expect(rows(after, "recordings")).toEqual(
+       before.recordings.map((row) => ({
+@@ -138,6 +139,8 @@ describe("0039_agent-channels", () => {
+         imported_ts: null,
+         place_pending: 0,
+         deleted_reason: null,
++        keep_original: null,
++        drop_stats: null,
+       })),
+     );
+     expect(rows(after, "services")).toEqual(
 diff --git a/src/lib/server/encoder.ts b/src/lib/server/encoder.ts
-index b556cd1..7f041c8 100644
+index ebcc0d47..6fdba685 100644
 --- a/src/lib/server/encoder.ts
 +++ b/src/lib/server/encoder.ts
 @@ -182,6 +182,17 @@ import { notify } from "./webhook";
@@ -3594,7 +3627,7 @@ index b556cd1..7f041c8 100644
  export function deinterlace(smooth: boolean): string {
    return smooth
      ? "bwdif=deint=interlaced"
-@@ -1972,10 +1983,9 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+@@ -2016,10 +2027,9 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
        );
        return;
      } else {
@@ -3606,17 +3639,17 @@ index b556cd1..7f041c8 100644
          // 元の TS を残す設定なら、残すのは復号できたほうだけにする。
          // 掛かったままの TS を取っておいても、あとから復号できる保証は無い
          renameSync(target, input);
-@@ -2937,7 +2947,7 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
-   };
+@@ -2973,7 +2983,7 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+ 
    // 落ちたコーデックがあれば元の TS は消さない (再エンコードすれば全部作り直せるように)。
    // 取り込んだ TS はユーザーのファイルなので、設定に関係なく消さない (`source.ownsTs`)
--  let keep = settings().keepOriginal || failure !== null || !ownsTs(recording);
-+  let keep = keepOriginalOf(recording) || failure !== null || !ownsTs(recording);
-   if (!keep) {
-     // 消せなくても (Windows でほかの処理が開いている)、エンコードしたものは行に書く。元の TS は行ごと残す
+-  if (!settings().keepOriginal && failure === null && ownsTs(recording)) {
++  if (!keepOriginalOf(recording) && failure === null && ownsTs(recording)) {
+     // 消せなければ (Windows でほかの処理が開いている)、元の TS は行ごと残す。エンコードは終わっているので失敗にしない
      try {
+       removeIfExists(recording.ts_path);
 diff --git a/src/lib/server/reservations.ts b/src/lib/server/reservations.ts
-index db2c72b..96aabbb 100644
+index db2c72b4..96aabbb6 100644
 --- a/src/lib/server/reservations.ts
 +++ b/src/lib/server/reservations.ts
 @@ -48,8 +48,14 @@ END`;
@@ -3678,7 +3711,7 @@ index db2c72b..96aabbb 100644
    } catch (error) {
      return { refused: reason(error) };
 diff --git a/src/lib/server/rule-form.ts b/src/lib/server/rule-form.ts
-index 56698d0..b4965d9 100644
+index 56698d01..b4965d91 100644
 --- a/src/lib/server/rule-form.ts
 +++ b/src/lib/server/rule-form.ts
 @@ -45,6 +45,11 @@ interface Conditions {
@@ -3751,7 +3784,7 @@ index 56698d0..b4965d9 100644
  export function ruleValues(conditions: Conditions, form: Fields) {
    return {
 diff --git a/src/lib/server/rules.test.ts b/src/lib/server/rules.test.ts
-index 0a18fa1..fe75436 100644
+index 0a18fa19..fe754367 100644
 --- a/src/lib/server/rules.test.ts
 +++ b/src/lib/server/rules.test.ts
 @@ -39,6 +39,7 @@ function rule(fields: Partial<Rule>): Rule {
@@ -3763,7 +3796,7 @@ index 0a18fa1..fe75436 100644
      priority: 2,
      dedupe: false,
 diff --git a/src/lib/server/rules.ts b/src/lib/server/rules.ts
-index 27b7f6f..1698725 100644
+index 27b7f6f4..1698725e 100644
 --- a/src/lib/server/rules.ts
 +++ b/src/lib/server/rules.ts
 @@ -1510,6 +1510,8 @@ export function applyRules(): RuleSync {
@@ -3794,7 +3827,7 @@ index 27b7f6f..1698725 100644
                  ? {
                      state: "canceled" as const,
 diff --git a/src/lib/server/schema.ts b/src/lib/server/schema.ts
-index 67127c3..20752c9 100644
+index 3d665620..c0b19d52 100644
 --- a/src/lib/server/schema.ts
 +++ b/src/lib/server/schema.ts
 @@ -20,6 +20,7 @@ import { HW_CODECS } from "../hw";
@@ -3805,7 +3838,7 @@ index 67127c3..20752c9 100644
    hasVideo,
    type ReservationState,
    type Transport,
-@@ -121,6 +122,17 @@ const dropPlaces = (value: unknown): number[] | null =>
+@@ -123,6 +124,17 @@ const dropPlaces = (value: unknown): number[] | null =>
    Array.isArray(value) && value.every((at) => Number.isFinite(at))
      ? (value as number[])
      : null;
@@ -3823,7 +3856,7 @@ index 67127c3..20752c9 100644
  /** {見出し: 本文}。それ以外の形式なら無し */
  const record = (value: unknown): Record<string, string> | null =>
    typeof value === "object" && value !== null && !Array.isArray(value)
-@@ -570,6 +582,11 @@ export const rules = sqliteTable("rules", {
+@@ -572,6 +584,11 @@ export const rules = sqliteTable("rules", {
    skip_earlier: flag("skip_earlier")
      .notNull()
      .default(sql`0`),
@@ -3835,7 +3868,7 @@ index 67127c3..20752c9 100644
    created_at: integer("created_at").notNull(),
    /**
     * **人がこのルールを最後に保存した時刻** (作る・直す。`rule-actions.ts`)。人の取り消し・手動予約 (`reservations.decided_at`)
-@@ -651,12 +668,18 @@ export const reservations = sqliteTable(
+@@ -653,12 +670,18 @@ export const reservations = sqliteTable(
        .default(sql`0`),
      /**
       * 「エンコードするか否か」は予約した時点の設定を写す (recorder が読む)。録り終えたときの設定が「エンコードしない」なら、
@@ -3856,7 +3889,7 @@ index 67127c3..20752c9 100644
      /**
       * missed = 始まらないまま放送が終わったもの (アプリが止まっていた等)。
       * skipped = **録らないと決めたもの** (コピー禁止の番組。`scheduler.resolveConflicts`)。
-@@ -756,6 +779,17 @@ export const recordings = sqliteTable(
+@@ -758,6 +781,17 @@ export const recordings = sqliteTable(
       */
      imported_ts: text("imported_ts"),
      ts_size: integer("ts_size").notNull().default(0),
@@ -3875,7 +3908,7 @@ index 67127c3..20752c9 100644
       * **エンコードしない録画と映像の無い録画を、保存先に置くのを待っている** (`recorder.placeRecorded`)。録り終えたとき、
       * 非同期のコピーを始める前に立て、置き終えたら下ろす。保存先に繋がらない間は元の TS を `RAW_DIR` に残したまま待ち、
 diff --git a/src/lib/server/search.ts b/src/lib/server/search.ts
-index 00bc609..a73507f 100644
+index 00bc6096..a73507f4 100644
 --- a/src/lib/server/search.ts
 +++ b/src/lib/server/search.ts
 @@ -226,6 +226,7 @@ export function searchPrograms(q: string, options: SearchOptions) {
@@ -3887,7 +3920,7 @@ index 00bc609..a73507f 100644
      priority: 1,
      dedupe: false,
 diff --git a/src/lib/types.ts b/src/lib/types.ts
-index f29eda7..aaa336b 100644
+index f29eda74..aaa336b4 100644
 --- a/src/lib/types.ts
 +++ b/src/lib/types.ts
 @@ -14,6 +14,20 @@ export type ChannelType = "GR" | "BS" | "CS" | "CATV" | "SKY";
@@ -3912,7 +3945,7 @@ index f29eda7..aaa336b 100644
    /** 映像があるはずだった長さ。番組の時刻のうち、録り始めてから録り終えるまで */
    span: number;
 diff --git a/src/routes/search/RuleDraft.svelte b/src/routes/search/RuleDraft.svelte
-index 57871de..55f20a1 100644
+index 7daad620..ef2be81e 100644
 --- a/src/routes/search/RuleDraft.svelte
 +++ b/src/routes/search/RuleDraft.svelte
 @@ -116,6 +116,8 @@

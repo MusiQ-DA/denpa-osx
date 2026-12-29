@@ -1,8 +1,8 @@
 diff --git a/src/lib/live.ts b/src/lib/live.ts
-index add404c..e8d216d 100644
+index 841af3a5..a16a3cb5 100644
 --- a/src/lib/live.ts
 +++ b/src/lib/live.ts
-@@ -486,6 +486,12 @@ type TuneCommand = {
+@@ -495,6 +495,12 @@ type TuneCommand = {
     * 無ければ H.264 にする (`server/live.ts` の `rungCodec`)。省くと `codec` と H.264
     */
    playable?: LiveCodec[];
@@ -15,7 +15,7 @@ index add404c..e8d216d 100644
  };
  
  /** WebSocket の宛先 */
-@@ -520,6 +526,12 @@ export interface Tuned {
+@@ -529,6 +535,12 @@ export interface Tuned {
     * (`server/live.ts` の `attend`)、4K の局 (TLV) は局の行の `transport` で決める
     */
    broadcast?: BroadcastCodec;
@@ -29,25 +29,32 @@ index add404c..e8d216d 100644
  
  /**
 diff --git a/src/lib/server/config.ts b/src/lib/server/config.ts
-index 16fcb48..d369f2b 100644
+index 16fcb482..0e186754 100644
 --- a/src/lib/server/config.ts
 +++ b/src/lib/server/config.ts
-@@ -118,6 +118,13 @@ export const config = {
+@@ -118,6 +118,20 @@ export const config = {
     */
    agentUrl: str("TUNER_AGENT_URL", ""),
  
 +  /**
 +   * いっしょに観る (選局連動。フォーク独自拡張17) の中継サーバ (denpa-relay) の場所。
 +   * ペアリングコードの突き合わせと、リンクしたペアの間の受け渡しだけをする。
-+   * テストで手元の中継に向けるときだけ差し替える
++   * **既定値は無い** (特定の中継を前提にしない)。設定の「いっしょに観る」で
++   * 入れた値があればそちらが優先で、どちらも無ければ中継には繋がない
 +   */
-+  togetherRelay: str("DENPA_TOGETHER_RELAY", "wss://relay.example.com"),
++  togetherRelay: str("DENPA_TOGETHER_RELAY", ""),
++
++  /**
++   * 中継サーバのキー。接続直後の auth で提示し、中継側が照合する。
++   * アドレスと同じく、設定で入れた値が優先で、既定値は無い
++   */
++  togetherRelayKey: str("DENPA_TOGETHER_RELAY_KEY", ""),
 +
    /**
     * チューナーの取り合いの順。**大きいほうが先になる。**
     *
 diff --git a/src/lib/server/events.ts b/src/lib/server/events.ts
-index 7ffd1f8..19690b8 100644
+index 7ffd1f8e..19690b85 100644
 --- a/src/lib/server/events.ts
 +++ b/src/lib/server/events.ts
 @@ -51,13 +51,33 @@ export type DenpaEvent =
@@ -86,10 +93,10 @@ index 7ffd1f8..19690b8 100644
  export interface Yielded {
    /** 外されたライブの局 (`services.id`)。その局を観ていた人だけが読む */
 diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
-index 6679977..9daa284 100644
+index 855af8f6..0125c428 100644
 --- a/src/lib/server/live.ts
 +++ b/src/lib/server/live.ts
-@@ -169,6 +169,7 @@ import { hasVideo, programs, recordings, services } from "./schema";
+@@ -171,6 +171,7 @@ import { hasVideo, programs, recordings, services } from "./schema";
  import { LastingScramble, mediaPids } from "./scramble";
  import { settings } from "./settings";
  import { chunks, endInput, lines, sideOutput } from "./stream";
@@ -97,7 +104,7 @@ index 6679977..9daa284 100644
  import { perDevice, transcodeRoom } from "./transcode";
  import {
    openWhenFree,
-@@ -5721,6 +5722,11 @@ type Asked =
+@@ -5742,6 +5743,11 @@ type Asked =
         * 「放送のまま」を選局の前から HEVC の詰め替えとして受ける (`liveForm`)。確かめるのは PMT を読んでから
         */
        broadcast: BroadcastCodec;
@@ -109,7 +116,7 @@ index 6679977..9daa284 100644
      }
    | ChaseAsked;
  
-@@ -5814,6 +5820,8 @@ export function parseCommand(message: Record<string, unknown>): Asked | null {
+@@ -5835,6 +5841,8 @@ export function parseCommand(message: Record<string, unknown>): Asked | null {
          playable: parsePlayable(message["playable"]),
          // 画面が前の答えで受け取った放送のコーデック (`Tuned.broadcast`)。ほかの値は MPEG-2
          broadcast: message["broadcast"] === "hevc" ? "hevc" : "mpeg2",
@@ -118,7 +125,7 @@ index 6679977..9daa284 100644
        };
      }
      default:
-@@ -6183,6 +6191,21 @@ export function attend(connection: Connection): void {
+@@ -6223,6 +6231,21 @@ export function attend(connection: Connection): void {
      leave();
      current = watch(want(), viewer, release, reserved);
      dropWarm(serviceId, current);
@@ -141,10 +148,10 @@ index 6679977..9daa284 100644
  
    /*
 diff --git a/src/lib/server/runtime.ts b/src/lib/server/runtime.ts
-index bb0f777..ba4d57a 100644
+index 3985edfe..eebf2b9f 100644
 --- a/src/lib/server/runtime.ts
 +++ b/src/lib/server/runtime.ts
-@@ -52,6 +52,7 @@ import { bootStorage, moveTick, storageTick } from "./storage-move";
+@@ -59,6 +59,7 @@ import { bootStorage, moveTick, storageTick } from "./storage-move";
  import { watchStorage } from "./storage-watch";
  import { testTiming } from "./test-timing";
  import { redeem } from "./tickets";
@@ -152,7 +159,7 @@ index bb0f777..ba4d57a 100644
  import { pruneTransfer, swapAtBoot } from "./transfer";
  import { guardImportedOnBoot } from "./ts-import";
  import { checkForUpdate } from "./update";
-@@ -326,6 +327,12 @@ export function start(): void {
+@@ -334,6 +335,12 @@ export function start(): void {
    // 録り終えた録画の実況のコメントを保存する (jikkyo-save.ts)。積んだ行は DB にあるので、止めても次の起動で続きから
    startJikkyoSave();
  
@@ -167,10 +174,10 @@ index bb0f777..ba4d57a 100644
     * (restore-width.ts)。見た録画は覚えるので、2 回目からは録り終えた新しいぶんだけ見る
 diff --git a/src/lib/server/together.test.ts b/src/lib/server/together.test.ts
 new file mode 100644
-index 0000000..56fddc9
+index 00000000..f97a4c40
 --- /dev/null
 +++ b/src/lib/server/together.test.ts
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,169 @@
 +import { describe, expect, test } from "bun:test";
 +
 +import {
@@ -178,6 +185,8 @@ index 0000000..56fddc9
 +  parseLink,
 +  parseServiceKey,
 +  parseServiceList,
++  pickRelayValue,
++  relayConfigFrom,
 +  serviceKeyOf,
 +  type TogetherService,
 +} from "./together";
@@ -304,12 +313,46 @@ index 0000000..56fddc9
 +    ).toBeNull();
 +  });
 +});
++
++describe("pickRelayValue", () => {
++  test("設定の値があればそちら、無ければ環境変数", () => {
++    expect(pickRelayValue("wss://a.example", "wss://b.example")).toBe(
++      "wss://a.example",
++    );
++    expect(pickRelayValue("", "wss://b.example")).toBe("wss://b.example");
++    expect(pickRelayValue(undefined, "wss://b.example")).toBe(
++      "wss://b.example",
++    );
++    expect(pickRelayValue("  ", "")).toBe("");
++  });
++});
++
++describe("relayConfigFrom", () => {
++  test("アドレスとキーがそろえば組になる", () => {
++    expect(relayConfigFrom("wss://relay.example.com", "secret")).toEqual({
++      url: "wss://relay.example.com",
++      key: "secret",
++    });
++    expect(relayConfigFrom("ws://127.0.0.1:8792", "k")).not.toBeNull();
++  });
++
++  test("どちらか欠ければ null (繋がない)", () => {
++    expect(relayConfigFrom("", "secret")).toBeNull();
++    expect(relayConfigFrom("wss://relay.example.com", "")).toBeNull();
++    expect(relayConfigFrom("", "")).toBeNull();
++  });
++
++  test("ws/wss でないアドレスは null", () => {
++    expect(relayConfigFrom("https://relay.example.com", "secret")).toBeNull();
++    expect(relayConfigFrom("relay.example.com", "secret")).toBeNull();
++  });
++});
 diff --git a/src/lib/server/together.ts b/src/lib/server/together.ts
 new file mode 100644
-index 0000000..f840ade
+index 00000000..297f20e4
 --- /dev/null
 +++ b/src/lib/server/together.ts
-@@ -0,0 +1,796 @@
+@@ -0,0 +1,955 @@
 +/**
 + * **いっしょに観る (選局連動)** (フォーク独自拡張17)。
 + *
@@ -335,6 +378,11 @@ index 0000000..f840ade
 + *
 + * 中継との接続は、リンクがあるか、コードの発行・参加の途中だけ張る。どちらも
 + * 無ければ切る (常時接続はしない)。切れたら、要る間は間隔を伸ばしながら繋ぎ直す
++ *
++ * **中継のアドレスとキーは利用者が用意する。** 既定の中継は無い (特定のサーバを
++ * 前提にしない)。環境変数 (`DENPA_TOGETHER_RELAY` / `DENPA_TOGETHER_RELAY_KEY`)
++ * か設定の「いっしょに観る」で両方そろって初めて繋ぐ。接続直後にキーで
++ * auth し、中継側が照合する (キーが違う接続は中継が切る)
 + */
 +
 +import { hostname } from "node:os";
@@ -450,6 +498,76 @@ index 0000000..f840ade
 +
 +const LINK_KEY = "together.link";
 +const NAME_KEY = "together.name";
++const RELAY_URL_KEY = "together.relayUrl";
++const RELAY_KEY_KEY = "together.relayKey";
++
++/** 中継への接続に要る組 (アドレスとキー) */
++export interface RelayConfig {
++  url: string;
++  key: string;
++}
++
++/** 設定で入れた値と環境変数のどちらを使うか。設定の値があればそちら (空白だけなら環境変数) */
++export function pickRelayValue(
++  saved: string | undefined,
++  env: string,
++): string {
++  const value = (saved ?? "").trim();
++  return value !== "" ? value : env.trim();
++}
++
++/** アドレスとキーから接続の組を作る。どちらか欠ける・アドレスが ws/wss でなければ null (繋がない) */
++export function relayConfigFrom(url: string, key: string): RelayConfig | null {
++  const u = url.trim();
++  const k = key.trim();
++  if (u === "" || k === "") return null;
++  let parsed: URL;
++  try {
++    parsed = new URL(u);
++  } catch {
++    return null;
++  }
++  if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") return null;
++  return { url: u, key: k };
++}
++
++/** 実効の中継アドレス (設定の値が優先) */
++function effectiveRelayUrl(): string {
++  return pickRelayValue(stored(RELAY_URL_KEY), config.togetherRelay);
++}
++
++/** 実効の中継キー (設定の値が優先) */
++function effectiveRelayKey(): string {
++  return pickRelayValue(stored(RELAY_KEY_KEY), config.togetherRelayKey);
++}
++
++/** いま使える中継の組。そろっていなければ null で、その間は中継に繋がない */
++export function togetherRelayConfig(): RelayConfig | null {
++  return relayConfigFrom(effectiveRelayUrl(), effectiveRelayKey());
++}
++
++/**
++ * **中継のアドレスとキーを設定に残す。** `key` が null ならキーは変えない
++ * (画面は「設定済みなら空欄のまま = 変えない」で出すため)。設定が変わったら
++ * 接続は張り直す (リンクがあれば新しい中継で繋ぎ直しを試す)
++ */
++export function setRelaySettings(url: string, key: string | null): void {
++  store(RELAY_URL_KEY, url.trim().slice(0, 300));
++  if (key !== null) store(RELAY_KEY_KEY, key.trim().slice(0, 300));
++  relayAuthBlocked = false;
++  if (socket !== null) {
++    const ws = socket;
++    socket = null;
++    socketAuthed = false;
++    try {
++      ws.close();
++    } catch {
++      // 既に閉じている
++    }
++  }
++  emitState();
++  if (wantsConnection()) ensureSocket();
++}
 +
 +/** 設定の表の控えをリンクとして読む。壊れていたら null */
 +export function parseLink(value: string | undefined): TogetherLink | null {
@@ -484,7 +602,12 @@ index 0000000..f840ade
 +export class TogetherError extends Error {
 +  constructor(
 +    readonly code:
-+      "linked" | "busy" | "code_invalid" | "too_many_attempts" | "relay",
++      | "linked"
++      | "busy"
++      | "code_invalid"
++      | "too_many_attempts"
++      | "relay"
++      | "not_configured",
 +    message: string,
 +  ) {
 +    super(message);
@@ -504,6 +627,12 @@ index 0000000..f840ade
 +export interface TogetherView {
 +  /** 自分の表示名 (相手に出る名前) */
 +  name: string;
++  /** 中継のアドレスとキーが両方そろっているか (そろわなければ繋がない) */
++  relayConfigured: boolean;
++  /** 実効の中継アドレス (設定の値が優先。未設定なら空) */
++  relayUrl: string;
++  /** 実効のキーが設定されているか (キーそのものは出さない) */
++  relayKeySet: boolean;
 +  /** 中継に繋がっているか */
 +  connected: boolean;
 +  linked: boolean;
@@ -539,6 +668,10 @@ index 0000000..f840ade
 +let lastSentTune: { key: string; at: number } | null = null;
 +
 +let socket: WebSocket | null = null;
++/** いまの接続で中継の auth が通っているか (通るまで何も送らない) */
++let socketAuthed = false;
++/** キーが違って中継に断られた。以後の自動再接続を止める (設定が変われば解ける) */
++let relayAuthBlocked = false;
 +let connecting = false;
 +let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 +let reconnectDelay = 1_000;
@@ -616,7 +749,11 @@ index 0000000..f840ade
 +  const current = currentLink();
 +  return {
 +    name: togetherName(),
-+    connected: socket !== null && socket.readyState === WebSocket.OPEN,
++    relayConfigured: togetherRelayConfig() !== null,
++    relayUrl: effectiveRelayUrl(),
++    relayKeySet: effectiveRelayKey() !== "",
++    connected:
++      socket !== null && socket.readyState === WebSocket.OPEN && socketAuthed,
 +    linked: current !== null,
 +    peerName: current?.peerName || null,
 +    peerOnline: current !== null && peerOnline,
@@ -668,36 +805,31 @@ index 0000000..f840ade
 +}
 +
 +function ensureSocket(): void {
-+  if (socket !== null || connecting) return;
++  if (socket !== null || connecting || relayAuthBlocked) return;
++  const relay = togetherRelayConfig();
++  if (relay === null) return; // アドレスとキーがそろっていなければ繋がない
 +  connecting = true;
 +  let ws: WebSocket;
 +  try {
-+    ws = new WebSocket(config.togetherRelay);
++    ws = new WebSocket(relay.url);
 +  } catch {
 +    connecting = false;
 +    scheduleReconnect();
 +    return;
 +  }
 +  socket = ws;
++  socketAuthed = false;
 +  ws.onopen = () => {
 +    connecting = false;
 +    reconnectDelay = 1_000;
-+    const current = currentLink();
-+    if (current !== null)
-+      sendJson({ t: "resume", roomId: current.roomId, token: current.token });
-+    if (hostWaiter !== null && !hostWaiter.sent) {
-+      hostWaiter.sent = true;
-+      sendJson({ t: "host", name: togetherName(), ttlSec: hostWaiter.ttlSec });
-+    }
-+    if (joinWaiter !== null && !joinWaiter.sent) {
-+      joinWaiter.sent = true;
-+      sendJson({ t: "join", code: joinWaiter.code, name: togetherName() });
-+    }
++    // 最初にキーで auth する。通るまでは resume も host/join も送らない
++    sendJson({ t: "auth", key: relay.key });
 +    emitState();
 +  };
 +  ws.onmessage = (event) => onRelayMessage(event.data);
 +  ws.onclose = () => {
 +    if (socket === ws) socket = null;
++    socketAuthed = false;
 +    connecting = false;
 +    if (peerOnline) peerOnline = false;
 +    emitState();
@@ -713,7 +845,8 @@ index 0000000..f840ade
 +}
 +
 +function scheduleReconnect(): void {
-+  if (reconnectTimer !== null || !wantsConnection()) return;
++  if (reconnectTimer !== null || relayAuthBlocked || !wantsConnection())
++    return;
 +  const delay = reconnectDelay;
 +  reconnectDelay = Math.min(RECONNECT_MAX, reconnectDelay * 2);
 +  reconnectTimer = setTimeout(() => {
@@ -831,6 +964,30 @@ index 0000000..f840ade
 +    return;
 +  }
 +  switch (m.t) {
++    case "authed": {
++      socketAuthed = true;
++      const current = currentLink();
++      if (current !== null)
++        sendJson({
++          t: "resume",
++          roomId: current.roomId,
++          token: current.token,
++        });
++      if (hostWaiter !== null && !hostWaiter.sent) {
++        hostWaiter.sent = true;
++        sendJson({
++          t: "host",
++          name: togetherName(),
++          ttlSec: hostWaiter.ttlSec,
++        });
++      }
++      if (joinWaiter !== null && !joinWaiter.sent) {
++        joinWaiter.sent = true;
++        sendJson({ t: "join", code: joinWaiter.code, name: togetherName() });
++      }
++      emitState();
++      return;
++    }
 +    case "code": {
 +      const issued: PendingCode = {
 +        code: String(m.code ?? ""),
@@ -912,6 +1069,21 @@ index 0000000..f840ade
 +    }
 +    case "error": {
 +      const code = String(m.error ?? "");
++      if (code === "auth_failed" || code === "auth_required") {
++        // キーが違う (または中継がキー必須なのに提示できていない)。
++        // 繋ぎ直しても同じなので、設定が変わるまで自動再接続を止める
++        relayAuthBlocked = true;
++        notice = "中継サーバのキーが違うため、接続できません";
++        for (const waiter of [hostWaiter, joinWaiter] as const) {
++          if (waiter === null) continue;
++          clearTimeout(waiter.timer);
++          waiter.reject(new TogetherError("relay", notice));
++        }
++        hostWaiter = null;
++        joinWaiter = null;
++        emitState();
++        return;
++      }
 +      if (
 +        joinWaiter !== null &&
 +        (code === "code_invalid" ||
@@ -984,6 +1156,17 @@ index 0000000..f840ade
 + * 発行したコードは相手が参加するまで (10 分) 接続を保つ
 + */
 +export function requestHost(ttlSec: number): Promise<PendingCode> {
++  if (togetherRelayConfig() === null)
++    return Promise.reject(
++      new TogetherError(
++        "not_configured",
++        "中継サーバが設定されていません (アドレスとキー)",
++      ),
++    );
++  if (relayAuthBlocked)
++    return Promise.reject(
++      new TogetherError("relay", "中継サーバのキーが違うため、接続できません"),
++    );
 +  if (currentLink() !== null)
 +    return Promise.reject(
 +      new TogetherError("linked", "既にリンクしています。先に解除してください"),
@@ -1009,7 +1192,11 @@ index 0000000..f840ade
 +    waiter.timer.unref?.();
 +    hostWaiter = waiter;
 +    ensureSocket();
-+    if (socket !== null && socket.readyState === WebSocket.OPEN) {
++    if (
++      socket !== null &&
++      socket.readyState === WebSocket.OPEN &&
++      socketAuthed
++    ) {
 +      waiter.sent = true;
 +      sendJson({ t: "host", name: togetherName(), ttlSec });
 +    }
@@ -1018,6 +1205,17 @@ index 0000000..f840ade
 +
 +/** **コードで参加する。** ペアリングが成立するまで待って、状態を返す */
 +export function requestJoin(code: string): Promise<TogetherView> {
++  if (togetherRelayConfig() === null)
++    return Promise.reject(
++      new TogetherError(
++        "not_configured",
++        "中継サーバが設定されていません (アドレスとキー)",
++      ),
++    );
++  if (relayAuthBlocked)
++    return Promise.reject(
++      new TogetherError("relay", "中継サーバのキーが違うため、接続できません"),
++    );
 +  if (currentLink() !== null)
 +    return Promise.reject(
 +      new TogetherError("linked", "既にリンクしています。先に解除してください"),
@@ -1043,7 +1241,11 @@ index 0000000..f840ade
 +    waiter.timer.unref?.();
 +    joinWaiter = waiter;
 +    ensureSocket();
-+    if (socket !== null && socket.readyState === WebSocket.OPEN) {
++    if (
++      socket !== null &&
++      socket.readyState === WebSocket.OPEN &&
++      socketAuthed
++    ) {
 +      waiter.sent = true;
 +      sendJson({ t: "join", code, name: togetherName() });
 +    }
@@ -1107,7 +1309,7 @@ index 0000000..f840ade
 +  }
 +}
 diff --git a/src/lib/settings-sections.ts b/src/lib/settings-sections.ts
-index dab8bed..22a76b4 100644
+index dab8bedc..22a76b4b 100644
 --- a/src/lib/settings-sections.ts
 +++ b/src/lib/settings-sections.ts
 @@ -40,6 +40,7 @@ export const SETTINGS_GROUPS = [
@@ -1120,7 +1322,7 @@ index dab8bed..22a76b4 100644
        { slug: "migrate-edcb", label: "EDCB からの引き継ぎ" },
 diff --git a/src/routes/api/together/+server.ts b/src/routes/api/together/+server.ts
 new file mode 100644
-index 0000000..d362fd6
+index 00000000..d362fd63
 --- /dev/null
 +++ b/src/routes/api/together/+server.ts
 @@ -0,0 +1,11 @@
@@ -1137,7 +1339,7 @@ index 0000000..d362fd6
 +}
 diff --git a/src/routes/api/together/host/+server.ts b/src/routes/api/together/host/+server.ts
 new file mode 100644
-index 0000000..77dce2d
+index 00000000..77dce2df
 --- /dev/null
 +++ b/src/routes/api/together/host/+server.ts
 @@ -0,0 +1,40 @@
@@ -1183,7 +1385,7 @@ index 0000000..77dce2d
 +}
 diff --git a/src/routes/api/together/join/+server.ts b/src/routes/api/together/join/+server.ts
 new file mode 100644
-index 0000000..b1ccdc1
+index 00000000..b1ccdc1a
 --- /dev/null
 +++ b/src/routes/api/together/join/+server.ts
 @@ -0,0 +1,40 @@
@@ -1229,7 +1431,7 @@ index 0000000..b1ccdc1
 +}
 diff --git a/src/routes/api/together/name/+server.ts b/src/routes/api/together/name/+server.ts
 new file mode 100644
-index 0000000..70cb076
+index 00000000..70cb0764
 --- /dev/null
 +++ b/src/routes/api/together/name/+server.ts
 @@ -0,0 +1,22 @@
@@ -1255,9 +1457,54 @@ index 0000000..70cb076
 +  if (typeof name !== "string") error(400, "名前が不正です");
 +  return json({ name: setTogetherName(name) });
 +}
+diff --git a/src/routes/api/together/relay/+server.ts b/src/routes/api/together/relay/+server.ts
+new file mode 100644
+index 00000000..805d8487
+--- /dev/null
++++ b/src/routes/api/together/relay/+server.ts
+@@ -0,0 +1,39 @@
++import { error, json, type RequestEvent } from "@sveltejs/kit";
++
++import { tokenRefusal } from "#lib/server/auth.js";
++import { setRelaySettings, togetherView } from "#lib/server/together.js";
++
++/**
++ * **いっしょに観るの中継サーバ (アドレスとキー) を決める** (フォーク独自拡張17)。
++ * 本文の `url` (空なら未設定に戻す) と `key` (null なら変えない、文字列なら
++ * その値にする。空文字列で消す)。アドレスは ws/wss の URL だけ通す。
++ * アクセストークンでは使えない (`host` と同じ)
++ */
++export async function POST(event: RequestEvent) {
++  const refused = tokenRefusal(event.locals);
++  if (refused !== null) error(403, refused);
++  let body: { url?: unknown; key?: unknown };
++  try {
++    body = (await event.request.json()) as { url?: unknown; key?: unknown };
++  } catch {
++    error(400, "リクエストの本文を読めませんでした");
++  }
++  const url = body!.url;
++  if (typeof url !== "string") error(400, "アドレスが不正です");
++  const trimmed = url!.trim();
++  if (trimmed !== "") {
++    let parsed: URL;
++    try {
++      parsed = new URL(trimmed);
++    } catch {
++      error(400, "アドレスは ws:// または wss:// の URL で入力してください");
++    }
++    if (parsed!.protocol !== "ws:" && parsed!.protocol !== "wss:")
++      error(400, "アドレスは ws:// または wss:// の URL で入力してください");
++  }
++  const key = body!.key;
++  if (key !== null && key !== undefined && typeof key !== "string")
++    error(400, "キーが不正です");
++  setRelaySettings(trimmed, typeof key === "string" ? key : null);
++  return json(togetherView());
++}
 diff --git a/src/routes/api/together/unlink/+server.ts b/src/routes/api/together/unlink/+server.ts
 new file mode 100644
-index 0000000..8799e5a
+index 00000000..8799e5ae
 --- /dev/null
 +++ b/src/routes/api/together/unlink/+server.ts
 @@ -0,0 +1,16 @@
@@ -1278,7 +1525,7 @@ index 0000000..8799e5a
 +  return json(togetherView());
 +}
 diff --git a/src/routes/live/+page.server.ts b/src/routes/live/+page.server.ts
-index bd9e5cc..0b84f86 100644
+index bd9e5cc0..0b84f868 100644
 --- a/src/routes/live/+page.server.ts
 +++ b/src/routes/live/+page.server.ts
 @@ -24,6 +24,7 @@ import { recordAiring } from "#lib/server/reservations.js";
@@ -1303,7 +1550,7 @@ index bd9e5cc..0b84f86 100644
  }) satisfies PageServerLoad;
  
 diff --git a/src/routes/live/+page.svelte b/src/routes/live/+page.svelte
-index 67b72cf..df41179 100644
+index 67b72cf0..df41179e 100644
 --- a/src/routes/live/+page.svelte
 +++ b/src/routes/live/+page.svelte
 @@ -116,6 +116,7 @@
@@ -1465,7 +1712,7 @@ index 67b72cf..df41179 100644
      margin: 0;
      /* 上はタブの下の余白 (`.type-tabs` の 8px) がそのまま空く。下も同じ 8px にして、タブと一覧の間の真ん中に置く */
 diff --git a/src/routes/settings/integrations/+page.svelte b/src/routes/settings/integrations/+page.svelte
-index dff1185..4c3cc01 100644
+index dff11853..4c3cc012 100644
 --- a/src/routes/settings/integrations/+page.svelte
 +++ b/src/routes/settings/integrations/+page.svelte
 @@ -8,6 +8,7 @@
@@ -1486,10 +1733,10 @@ index dff1185..4c3cc01 100644
  <div id="migrate-edcb" data-part><MigrateEdcb {data} /></div>
 diff --git a/src/routes/settings/integrations/Together.svelte b/src/routes/settings/integrations/Together.svelte
 new file mode 100644
-index 0000000..4c9ed0d
+index 00000000..19051e24
 --- /dev/null
 +++ b/src/routes/settings/integrations/Together.svelte
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,324 @@
 +<script lang="ts">
 +  import { resolve } from "$app/paths";
 +  import { onMount } from "svelte";
@@ -1499,6 +1746,9 @@ index 0000000..4c9ed0d
 +  /** `GET api/together` の答え (`server/together.ts` の `TogetherView`) */
 +  interface View {
 +    name: string;
++    relayConfigured: boolean;
++    relayUrl: string;
++    relayKeySet: boolean;
 +    connected: boolean;
 +    linked: boolean;
 +    peerName: string | null;
@@ -1515,6 +1765,11 @@ index 0000000..4c9ed0d
 +
 +  let view = $state<View | null>(null);
 +  let name = $state("");
++  /** 中継のアドレスの欄 (サーバの値に合わせる。触っている間は合わせない) */
++  let relayUrl = $state("");
++  /** 中継のキーの欄。入力したときだけ送る (空のままなら変えない) */
++  let relayKey = $state("");
++  let relayKeyDirty = $state(false);
 +  let code = $state("");
 +  /** リンクの寿命 (時間)。発行のときに選ぶ */
 +  let ttlHours = $state(3);
@@ -1539,6 +1794,8 @@ index 0000000..4c9ed0d
 +      view = (await res.json()) as View;
 +      // 名前の欄は、触っていない間だけサーバの値に合わせる
 +      if (document.activeElement?.id !== "together-name") name = view.name;
++      if (document.activeElement?.id !== "together-relay-url")
++        relayUrl = view.relayUrl;
 +    } catch {
 +      // 読めなければ前のが残る。次の定期読みで追いつく
 +    }
@@ -1595,6 +1852,18 @@ index 0000000..4c9ed0d
 +  const unlink = () => run(() => post(resolve("api/together/unlink")));
 +  const saveName = () =>
 +    run(() => post(resolve("api/together/name"), { name }));
++  const saveRelay = () =>
++    run(
++      () =>
++        post(resolve("api/together/relay"), {
++          url: relayUrl,
++          key: relayKeyDirty ? relayKey : null,
++        }),
++      () => {
++        relayKey = "";
++        relayKeyDirty = false;
++      },
++    );
 +
 +  onMount(() => {
 +    void refresh();
@@ -1625,9 +1894,10 @@ index 0000000..4c9ed0d
 +      {#snippet more()}
 +        <p>
 +          ペアリングは中継サーバ (denpa-relay) が持ちます。片方が発行した 6
-+          桁のコードを、もう片方が入力するとリンクします。アドレスの
-+          入力は要りません。中継が受け渡すのは、ペアリングと「どの局を
-+          選んだか」だけで、映像は流れません。
++          桁のコードを、もう片方が入力するとリンクします。中継は各自で
++          用意し、この節でアドレスとキーを両方の denpa に同じく設定して
++          おく必要があります (環境変数でも指定できます)。中継が受け渡す
++          のは、ペアリングと「どの局を選んだか」だけで、映像は流れません。
 +        </p>
 +        <p>
 +          選局の停止は連動しません。片方が止めても、もう片方はそのまま
@@ -1655,6 +1925,43 @@ index 0000000..4c9ed0d
 +              >保存</button
 +            >
 +          </div>
++        </div>
++
++        <div>
++          <label for="together-relay-url">中継サーバのアドレス</label>
++          <div>
++            <input
++              id="together-relay-url"
++              type="text"
++              bind:value={relayUrl}
++              placeholder="wss://relay.example.com"
++              autocomplete="off"
++              disabled={busy}
++            />
++          </div>
++          <label for="together-relay-key">中継サーバのキー</label>
++          <div>
++            <input
++              id="together-relay-key"
++              type="password"
++              bind:value={relayKey}
++              oninput={() => (relayKeyDirty = true)}
++              placeholder={view.relayKeySet
++                ? "設定済み (変えるときだけ入力)"
++                : "未設定"}
++              autocomplete="off"
++              disabled={busy}
++            />
++            <button type="button" onclick={saveRelay} disabled={busy}
++              >中継の設定を保存</button
++            >
++          </div>
++          {#if !view.relayConfigured}
++            <p data-testid="together-relay-unconfigured">
++              中継サーバが設定されていません。アドレスとキーの両方を設定
++              するまで、リンクは使えません
++            </p>
++          {/if}
 +        </div>
 +
 +        {#if view.linked}
@@ -1710,7 +2017,7 @@ index 0000000..4c9ed0d
 +              <button
 +                type="button"
 +                onclick={issueCode}
-+                disabled={busy}
++                disabled={busy || !view.relayConfigured}
 +                data-testid="together-host">コードを発行</button
 +              >
 +            </div>
@@ -1730,7 +2037,7 @@ index 0000000..4c9ed0d
 +              <button
 +                type="button"
 +                onclick={join}
-+                disabled={busy || code.trim().length !== 6}
++                disabled={busy || !view.relayConfigured || code.trim().length !== 6}
 +                data-testid="together-join">リンクする</button
 +              >
 +            </div>
