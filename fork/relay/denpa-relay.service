@@ -1,5 +1,7 @@
-# denpa-relay の systemd unit の雛形 (OCI の /etc/systemd/system/denpa-relay.service と同じ)。
+# denpa-relay の systemd unit の雛形。
 # 置き場所: ~/denpa-relay/ に relay.mjs と package.json を置き、npm install してから使う。
+# キーは relay.env (RELAY_KEY=<キー>、権限 600) に置き、EnvironmentFile で読む。
+# RELAY_KEY が無いと relay は全ての接続を拒否する (フェイルクローズド)。
 [Unit]
 Description=denpa-relay (watch-together relay)
 After=network-online.target
@@ -11,6 +13,7 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/denpa-relay
 ExecStart=/usr/bin/node /home/ubuntu/denpa-relay/relay.mjs
 Environment=RELAY_PORT=8792
+EnvironmentFile=/home/ubuntu/denpa-relay/relay.env
 Restart=on-failure
 RestartSec=3
 

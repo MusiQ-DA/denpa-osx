@@ -5,23 +5,20 @@
 //   2. リンク済みペア (room) の再接続の認証 (roomId + token)
 //   3. ペア間のメッセージの素通し (中身は見ない・解釈しない)
 //
-// 使い方: node relay.mjs  (環境変数 RELAY_PORT, RELAY_STORE)
+// 使い方: node relay.mjs  (環境変数 RELAY_PORT, RELAY_STORE, RELAY_KEY)
+//   RELAY_KEY は必須。接続直後の auth で提示されたキーと照合し、合わない
+//   接続は切る。未設定なら全ての接続を拒否する (フェイルクローズド)。
 // 状態: room の台帳だけを RELAY_STORE の JSON に残す。コードはメモリのみ。
 
-import {
-  createHash,
-  randomBytes,
-  randomInt,
-  timingSafeEqual,
-} from "node:crypto";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-
 import { WebSocketServer } from "ws";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const PORT = Number(process.env.RELAY_PORT || 8792);
-const STORE =
-  process.env.RELAY_STORE || new URL("./rooms.json", import.meta.url).pathname;
+const STORE = process.env.RELAY_STORE || new URL("./rooms.json", import.meta.url).pathname;
+const RELAY_KEY = process.env.RELAY_KEY || "";
+const AUTH_WAIT_MS = 10 * 1000; // 接続から auth を待ち、来なければ切る
 const CODE_TTL_MS = 10 * 60 * 1000;
 const ROOM_TTL_DEFAULT_SEC = 3 * 60 * 60; // リンクの既定の寿命 (3時間)
 const ROOM_TTL_MIN_SEC = 5;
@@ -112,13 +109,15 @@ const wss = new WebSocketServer({ server: http, maxPayload: 64 * 1024 });
 
 wss.on("connection", (ws, req) => {
   ws.isAlive = true;
+  ws.authed = false;
   ws.roomId = null;
   ws.pendingCode = null;
-  const ip =
-    (req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
-    req.socket.remoteAddress ||
-    "?";
+  const ip = (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress || "?";
   ws.ip = ip;
+  const authTimer = setTimeout(() => {
+    if (!ws.authed) ws.close();
+  }, AUTH_WAIT_MS);
+  authTimer.unref?.();
 
   ws.on("pong", () => (ws.isAlive = true));
   ws.on("message", (raw) => {
@@ -128,8 +127,26 @@ wss.on("connection", (ws, req) => {
     } catch {
       return send(ws, { t: "error", error: "bad_json" });
     }
-    if (!m || typeof m.t !== "string")
-      return send(ws, { t: "error", error: "bad_message" });
+    if (!m || typeof m.t !== "string") return send(ws, { t: "error", error: "bad_message" });
+
+    // 最初のメッセージは必ず auth。キーが合わなければ切る
+    // (RELAY_KEY 未設定なら何を提示されても通さない)
+    if (!ws.authed) {
+      if (m.t !== "auth") {
+        send(ws, { t: "error", error: "auth_required" });
+        return ws.close();
+      }
+      const given = Buffer.from(sha256(String(m.key || "")), "hex");
+      const known = Buffer.from(sha256(RELAY_KEY), "hex");
+      if (RELAY_KEY === "" || !timingSafeEqual(given, known)) {
+        send(ws, { t: "error", error: "auth_failed" });
+        return ws.close();
+      }
+      ws.authed = true;
+      clearTimeout(authTimer);
+      return send(ws, { t: "authed" });
+    }
+    if (m.t === "auth") return send(ws, { t: "authed" });
 
     if (m.t === "host") {
       if (ws.roomId) return send(ws, { t: "error", error: "already_paired" });
@@ -149,18 +166,12 @@ wss.on("connection", (ws, req) => {
         roomTtlSec,
       });
       ws.pendingCode = code;
-      return send(ws, {
-        t: "code",
-        code,
-        ttlSec: CODE_TTL_MS / 1000,
-        roomTtlSec,
-      });
+      return send(ws, { t: "code", code, ttlSec: CODE_TTL_MS / 1000, roomTtlSec });
     }
 
     if (m.t === "join") {
       if (ws.roomId) return send(ws, { t: "error", error: "already_paired" });
-      if (joinBlocked(ws.ip))
-        return send(ws, { t: "error", error: "too_many_attempts" });
+      if (joinBlocked(ws.ip)) return send(ws, { t: "error", error: "too_many_attempts" });
       const code = String(m.code || "");
       const p = pending.get(code);
       if (!p || p.expiresAt < Date.now() || p.ws.readyState !== p.ws.OPEN) {
@@ -173,28 +184,12 @@ wss.on("connection", (ws, req) => {
       const roomId = randomBytes(16).toString("hex");
       const token = randomBytes(32).toString("hex");
       const expiresAt = Date.now() + p.roomTtlSec * 1000;
-      rooms[roomId] = {
-        tokenHash: sha256(token),
-        createdAt: Date.now(),
-        expiresAt,
-      };
+      rooms[roomId] = { tokenHash: sha256(token), createdAt: Date.now(), expiresAt };
       saveRooms();
       attach(p.ws, roomId);
       attach(ws, roomId);
-      send(p.ws, {
-        t: "paired",
-        roomId,
-        token,
-        peerName: String(m.name || ""),
-        expiresAt,
-      });
-      return send(ws, {
-        t: "paired",
-        roomId,
-        token,
-        peerName: p.name,
-        expiresAt,
-      });
+      send(p.ws, { t: "paired", roomId, token, peerName: String(m.name || ""), expiresAt });
+      return send(ws, { t: "paired", roomId, token, peerName: p.name, expiresAt });
     }
 
     if (m.t === "resume") {
@@ -213,11 +208,7 @@ wss.on("connection", (ws, req) => {
       attach(ws, String(m.roomId));
       const peer = peerOf(ws);
       if (peer) send(peer, { t: "peer_online" });
-      return send(ws, {
-        t: "resumed",
-        peerOnline: !!peer,
-        expiresAt: room.expiresAt || null,
-      });
+      return send(ws, { t: "resumed", peerOnline: !!peer, expiresAt: room.expiresAt || null });
     }
 
     if (m.t === "unlink") {
@@ -281,4 +272,6 @@ setInterval(() => {
 
 http.listen(PORT, "127.0.0.1", () => {
   console.log(`denpa-relay listening on 127.0.0.1:${PORT}`);
+  if (RELAY_KEY === "")
+    console.warn("RELAY_KEY is not set: all connections will be rejected");
 });
