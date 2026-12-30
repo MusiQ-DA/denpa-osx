@@ -1733,10 +1733,10 @@ index dff11853..4c3cc012 100644
  <div id="migrate-edcb" data-part><MigrateEdcb {data} /></div>
 diff --git a/src/routes/settings/integrations/Together.svelte b/src/routes/settings/integrations/Together.svelte
 new file mode 100644
-index 00000000..19051e24
+index 0000000..445a7e5
 --- /dev/null
 +++ b/src/routes/settings/integrations/Together.svelte
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,371 @@
 +<script lang="ts">
 +  import { resolve } from "$app/paths";
 +  import { onMount } from "svelte";
@@ -1879,7 +1879,9 @@ index 00000000..19051e24
 +<!--
 +  **いっしょに観る (選局連動)** (フォーク独自拡張17、`server/together.ts`)。
 +  ペアリングと解除は中継サーバとの往復が要るので、フォームではなく
-+  `api/together` を fetch して、その場で状態を取り直す
++  `api/together` を fetch して、その場で状態を取り直す。
++  並べ方は本体の設定の節に合わせる (`.fields.setting-rows` の `.field`、
++  ラベルは `.field-label`、補足は `.hint`、知らせは `.notice`、ボタンは `.small`)
 +-->
 +<div class="sections readable">
 +  <section class="section">
@@ -1888,9 +1890,9 @@ index 00000000..19051e24
 +    </div>
 +    <Lead>
 +      もう 1 台の denpa
-+      とリンクすると、ライブの選局が両方で連動します。リンク中は、**両方の denpa
-+      で観られる局だけ**が選べます。リンクには期限があり、過ぎると
-+      自動で解除されます
++      とリンクすると、ライブの選局が両方で連動します。リンク中は、<strong
++        >両方の denpa で観られる局だけ</strong
++      >が選べます。リンクには期限があり、過ぎると自動で解除されます
 +      {#snippet more()}
 +        <p>
 +          ペアリングは中継サーバ (denpa-relay) が持ちます。片方が発行した 6
@@ -1908,12 +1910,12 @@ index 00000000..19051e24
 +    </Lead>
 +
 +    {#if view === null}
-+      <p>状態を読んでいます…</p>
++      <p class="small muted">状態を読んでいます…</p>
 +    {:else}
-+      <div class="fields">
-+        <div>
-+          <label for="together-name">自分の表示名 (相手に出る名前)</label>
-+          <div>
++      <div class="fields setting-rows">
++        <div class="field">
++          <span class="field-label">自分の表示名 (相手に出る名前)</span>
++          <div class="together-row">
 +            <input
 +              id="together-name"
 +              type="text"
@@ -1921,26 +1923,30 @@ index 00000000..19051e24
 +              maxlength="40"
 +              disabled={busy}
 +            />
-+            <button type="button" onclick={saveName} disabled={busy}
-+              >保存</button
++            <button
++              type="button"
++              class="small"
++              onclick={saveName}
++              disabled={busy}>保存</button
 +            >
 +          </div>
 +        </div>
 +
-+        <div>
-+          <label for="together-relay-url">中継サーバのアドレス</label>
-+          <div>
-+            <input
-+              id="together-relay-url"
-+              type="text"
-+              bind:value={relayUrl}
-+              placeholder="wss://relay.example.com"
-+              autocomplete="off"
-+              disabled={busy}
-+            />
-+          </div>
-+          <label for="together-relay-key">中継サーバのキー</label>
-+          <div>
++        <label class="field">
++          <span class="field-label">中継サーバのアドレス</span>
++          <input
++            id="together-relay-url"
++            type="text"
++            bind:value={relayUrl}
++            placeholder="wss://relay.example.com"
++            autocomplete="off"
++            disabled={busy}
++          />
++        </label>
++
++        <div class="field">
++          <span class="field-label">中継サーバのキー</span>
++          <div class="together-row">
 +            <input
 +              id="together-relay-key"
 +              type="password"
@@ -1952,59 +1958,69 @@ index 00000000..19051e24
 +              autocomplete="off"
 +              disabled={busy}
 +            />
-+            <button type="button" onclick={saveRelay} disabled={busy}
-+              >中継の設定を保存</button
++            <button
++              type="button"
++              class="small"
++              onclick={saveRelay}
++              disabled={busy}>中継の設定を保存</button
 +            >
 +          </div>
-+          {#if !view.relayConfigured}
-+            <p data-testid="together-relay-unconfigured">
-+              中継サーバが設定されていません。アドレスとキーの両方を設定
-+              するまで、リンクは使えません
-+            </p>
-+          {/if}
 +        </div>
 +
++        {#if !view.relayConfigured}
++          <div class="notice warning" data-testid="together-relay-unconfigured">
++            中継サーバが設定されていません。アドレスとキーの両方を設定
++            するまで、リンクは使えません
++          </div>
++        {/if}
++
 +        {#if view.linked}
-+          <p data-testid="together-linked">
-+            <strong>{view.peerName ?? "相手"} とリンク中</strong>
-+            {#if view.expiresAt !== null}(あと {remain(view.expiresAt)} で解除されます){/if}
-+            <br />
-+            {#if view.peerOnline}相手は接続中{:else}相手は今は接続していません{/if}
-+            {#if view.commonCount !== null}・ 両方で観られる局は {view.commonCount}
-+              局{/if}
-+          </p>
-+          <div>
-+            <button
-+              type="button"
-+              class="secondary"
-+              onclick={unlink}
-+              disabled={busy}
-+              data-testid="together-unlink">リンクを解除</button
-+            >
++          <div class="field">
++            <span class="field-label">リンク</span>
++            <div data-testid="together-linked">
++              <strong>{view.peerName ?? "相手"} とリンク中</strong>
++              {#if view.expiresAt !== null}(あと {remain(view.expiresAt)} で解除されます){/if}
++            </div>
++            <span class="hint">
++              {#if view.peerOnline}相手は接続中{:else}相手は今は接続していません{/if}
++              {#if view.commonCount !== null}・ 両方で観られる局は {view.commonCount}
++                局{/if}
++            </span>
++            <div>
++              <button
++                type="button"
++                class="small secondary"
++                onclick={unlink}
++                disabled={busy}
++                data-testid="together-unlink">リンクを解除</button
++              >
++            </div>
 +          </div>
 +        {:else if view.pendingCode !== null}
-+          <p data-testid="together-code">
-+            コード: <strong class="together-code"
-+              >{view.pendingCode.code}</strong
-+            >
-+            <br />
-+            もう片方の denpa のこの節で、このコードを入力してください (あと {remain(
-+              view.pendingCode.expiresAt,
-+            )} 有効)。リンクの期限は
-+            {Math.round(view.pendingCode.roomTtlSec / 3600)} 時間です
-+          </p>
-+          <div>
-+            <button
-+              type="button"
-+              class="secondary"
-+              onclick={unlink}
-+              disabled={busy}>コードを取り下げる</button
-+            >
++          <div class="field">
++            <span class="field-label">コード</span>
++            <div data-testid="together-code">
++              <strong class="together-code">{view.pendingCode.code}</strong>
++            </div>
++            <span class="hint">
++              もう片方の denpa のこの節で、このコードを入力してください (あと {remain(
++                view.pendingCode.expiresAt,
++              )} 有効)。リンクの期限は
++              {Math.round(view.pendingCode.roomTtlSec / 3600)} 時間です
++            </span>
++            <div>
++              <button
++                type="button"
++                class="small secondary"
++                onclick={unlink}
++                disabled={busy}>コードを取り下げる</button
++              >
++            </div>
 +          </div>
 +        {:else}
-+          <div>
-+            <span>コードを発行する</span>
-+            <div>
++          <div class="field">
++            <span class="field-label">コードを発行する</span>
++            <div class="together-row">
 +              <label>
 +                リンクの期限
 +                <select bind:value={ttlHours} disabled={busy}>
@@ -2016,15 +2032,16 @@ index 00000000..19051e24
 +              </label>
 +              <button
 +                type="button"
++                class="small"
 +                onclick={issueCode}
 +                disabled={busy || !view.relayConfigured}
 +                data-testid="together-host">コードを発行</button
 +              >
 +            </div>
 +          </div>
-+          <div>
-+            <label for="together-join-code">相手のコードでリンクする</label>
-+            <div>
++          <div class="field">
++            <span class="field-label">相手のコードでリンクする</span>
++            <div class="together-row">
 +              <input
 +                id="together-join-code"
 +                type="text"
@@ -2036,8 +2053,11 @@ index 00000000..19051e24
 +              />
 +              <button
 +                type="button"
++                class="small"
 +                onclick={join}
-+                disabled={busy || !view.relayConfigured || code.trim().length !== 6}
++                disabled={busy ||
++                  !view.relayConfigured ||
++                  code.trim().length !== 6}
 +                data-testid="together-join">リンクする</button
 +              >
 +            </div>
@@ -2045,10 +2065,12 @@ index 00000000..19051e24
 +        {/if}
 +
 +        {#if view.notice !== ""}
-+          <p data-testid="together-notice">{view.notice}</p>
++          <div class="notice info" data-testid="together-notice">
++            {view.notice}
++          </div>
 +        {/if}
 +        {#if failed !== ""}
-+          <p role="alert">{failed}</p>
++          <div class="notice error" role="alert">{failed}</div>
 +        {/if}
 +      </div>
 +    {/if}
@@ -2056,6 +2078,31 @@ index 00000000..19051e24
 +</div>
 +
 +<style>
++  /* 欄とボタンを 1 行に並べる (Eew の `.url` と同じ形) */
++  .together-row {
++    display: flex;
++    gap: var(--dp-space-2);
++    align-items: center;
++  }
++  .together-row :is(input, select) {
++    flex: 1;
++    min-width: 0;
++    margin: 0;
++  }
++  /* 期限のラベルと選ぶ欄も同じ行に収める */
++  .together-row label {
++    display: flex;
++    align-items: center;
++    gap: var(--dp-space-2);
++    flex: 1;
++    min-width: 0;
++    margin: 0;
++  }
++  .together-row label select {
++    flex: 1;
++    min-width: 0;
++    margin: 0;
++  }
 +  .together-code {
 +    font-size: var(--dp-text-xl);
 +    letter-spacing: 0.2em;
