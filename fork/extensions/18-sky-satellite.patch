@@ -1,0 +1,251 @@
+diff --git a/src/lib/server/scan.test.ts b/src/lib/server/scan.test.ts
+index 6a6fe68..51c1257 100644
+--- a/src/lib/server/scan.test.ts
++++ b/src/lib/server/scan.test.ts
+@@ -33,11 +33,13 @@ import {
+   channelEntry,
+   channelsFor,
+   dedupeCatv,
++  isSkySatelliteChannel,
+   notLocked,
+   readServices,
+   readTlvServices,
+   scanTargets,
+   skyChannels,
++  skySatelliteChannels,
+   tsmfJobs,
+ } from "./scan";
+ import {
+@@ -189,9 +191,20 @@ describe("選局するチャンネル", () => {
+     expect(sky.slice(-2)).toEqual(["H104", "H105"]);
+     expect(scanTargets(["GR", "SKY"])).toEqual([
+       ["GR", channelsFor("GR")],
+-      ["SKY", sky],
++      ["SKY", [...sky, ...skySatelliteChannels()]],
+     ]);
+   });
++
++  test("SKY は衛星の中継器番号も総当たりし、光のチャンネルと見分けられる (フォーク独自拡張18)", () => {
++    const satellite = skySatelliteChannels();
++    expect(satellite).toHaveLength(24);
++    expect(satellite[0]).toBe("1");
++    expect(satellite).toContain("15");
++    expect(satellite.every((name) => isSkySatelliteChannel(name))).toBe(true);
++    expect(isSkySatelliteChannel("H01")).toBe(false);
++    expect(isSkySatelliteChannel("T27")).toBe(false);
++    expect(isSkySatelliteChannel("BS01")).toBe(false);
++  });
+ });
+ 
+ describe("チャンネル定義の組み立て", () => {
+@@ -253,6 +266,37 @@ describe("チャンネル定義の組み立て", () => {
+       ],
+     });
+   });
++
++  test("衛星の SKY には印 (skySatellite) を付け、復号できる局として扱う (フォーク独自拡張18)", () => {
++    const found = {
++      serviceId: 33291,
++      serviceType: 1,
++      name: "ショップチャンネル",
++      networkId: 10,
++      transportStreamId: 42501,
++      remoteControlKeyId: null,
++      partialReception: false,
++    };
++    const satellite = channelEntry(
++      "SKY",
++      "4",
++      [found],
++      undefined,
++      "ts",
++      true,
++      true,
++    );
++    expect(satellite.skySatellite).toBe(true);
++    // 受け側 (Mirakurun) が復号済みの TS を流すので、復号できる局になる。番組表も読める
++    expect(serviceAbilities(satellite, satellite.services[0]!)).toEqual({
++      decodable: true,
++      epgReadable: true,
++    });
++    // 光の SKY には印を付けず、従来どおり復号できない
++    const hikari = channelEntry("SKY", "H04", [found], undefined, "ts", true);
++    expect(hikari.skySatellite).toBeUndefined();
++    expect(serviceAbilities(hikari, hikari.services[0]!).decodable).toBe(false);
++  });
+ });
+ 
+ describe("1 チャンネルの読み取り", () => {
+diff --git a/src/lib/server/scan.ts b/src/lib/server/scan.ts
+index 0ba424f..0ef3e4c 100644
+--- a/src/lib/server/scan.ts
++++ b/src/lib/server/scan.ts
+@@ -17,6 +17,8 @@
+  *   選局の答えが TLV (分割 TLV から組み立てた 4K の放送。`tuner.openChannel` の `transport`) なら、TLV の表で局を読む (`readTlvServices`)。
+  *   TLV は最大 60 秒待ち、MH-SDT[actual] が来なくても TLV-NIT と PLT で局が分かれば仮の局名で入れる (`tlv-names.ts`)
+  * - SKY (スカパー！プレミアムサービス光) は H01〜H105 を総当たり。局は復号できない (`services.decodable`)。
++ *   衛星 (JCSAT) の中継器番号 (`1`〜`24`) も総当たりする (フォーク独自拡張18)。そちらは受け側 (Mirakurun) が
++ *   復号済みの TS を流すので、見つけたチャンネルに印 (`skySatellite`) を付けて復号できる局として登録する
+  *   カード無しで分かること (CA_system_id・番組表とロゴが来ているか) を数えて記録と受信の設定に出す (`ca-observe.ts`)
+  * - SKY と CATV は、番組表 (EIT) がスクランブルされずに来たかを控えに書く。読めれば復号できない局も番組表に出す (`types.epgReadableService`)
+  * - 1 チャンネルにつき最大 30 秒待ち、NIT と SDT が**両方**揃ったら受信できたとみなす。CATV は SDT だけで揃ったとみなす
+@@ -203,6 +205,27 @@ export function skyChannels(): string[] {
+   );
+ }
+ 
++/**
++ * 衛星 (JCSAT) のスカパー！プレミアムの中継器の範囲 (フォーク独自拡張18)。
++ * Mirakurun の SKY チャンネル名は中継器の番号 (`1`〜`15`) で、橋 (denpa-mirakurun-bridge) 経由の
++ * エージェントがそのまま解決する。少し広げて 24 まで回す (増えた分は選局が落ちるだけ)。
++ * 光のエージェントの選局表に数字名は無いので、そちらでは速く落ちて局は登録されない
++ */
++const SKY_SATELLITE_RANGE = { min: 1, max: 24 };
++
++/** SKY で選局する衛星の中継器の一覧 (`1`〜`24`) */
++export function skySatelliteChannels(): string[] {
++  return Array.from(
++    { length: SKY_SATELLITE_RANGE.max - SKY_SATELLITE_RANGE.min + 1 },
++    (_, i) => `${SKY_SATELLITE_RANGE.min + i}`,
++  );
++}
++
++/** 衛星の中継器の番号で見つける SKY のチャンネルか (光の `H01`〜と見分ける) */
++export function isSkySatelliteChannel(channel: string): boolean {
++  return /^\d+$/.test(channel);
++}
++
+ /**
+  * 地上波で選局する物理チャンネルの一覧。エージェントが受け付ける書き方で返す。
+  *
+@@ -440,6 +463,7 @@ function describeTlv(
+  * スキャンで分かったことを 1 件にまとめる。`caSystemIdsOf` を渡すと、局ごとの CA_system_id も入れる (CATV。`CaObserver`・`TlvServiceReader`)。
+  * `transport` は TLV (4K の放送) のときだけ書く。無ければ TS。
+  * `epgReadable` は番組表の表がスクランブルされずに来るか (`types.epgReadableService`)。渡したときだけ、どの局にも書く
++ * `skySatellite` は衛星の中継器番号で見つけた SKY のときだけ書く (フォーク独自拡張18)
+  */
+ export function channelEntry(
+   type: ChannelType,
+@@ -448,6 +472,7 @@ export function channelEntry(
+   caSystemIdsOf?: (serviceId: number) => number[],
+   transport: Transport = "ts",
+   epgReadable?: boolean,
++  skySatellite?: boolean,
+ ): AgentChannel {
+   const first = services[0];
+   return {
+@@ -457,6 +482,7 @@ export function channelEntry(
+     transportStreamId: first?.transportStreamId ?? 0,
+     remoteControlKeyId: first?.remoteControlKeyId ?? null,
+     ...(transport === "ts" ? {} : { transport }),
++    ...(skySatellite ? { skySatellite: true } : {}),
+     services: services
+       .map((service) => ({
+         serviceId: service.serviceId,
+@@ -1463,6 +1489,8 @@ class Scanner {
+           : undefined,
+         "ts",
+         observed === undefined ? undefined : observed.epg === "readable",
++        // 衛星の中継器番号で見つけた SKY は、受け側が復号済みの TS を流す (フォーク独自拡張18)
++        type === "SKY" && isSkySatelliteChannel(channel),
+       );
+       this.found.set(`${type}:${channel}`, entry);
+       this.keep(type, epg);
+@@ -1706,7 +1734,7 @@ async function runScan(
+ /**
+  * 選んだ種別から、回すチャンネルを決める。対応していない種別と重複は除く。
+  * パススルー (`PASSTHROUGH`) は UHF も回すので、地上波と両方来ても UHF を 2 回回さない。
+- * CATV は QC・QU・QV を (`cable.catvChannels`。NIT を読めたら残りを一覧に置き換える)、SKY は H01〜H105 を総当たりする。
++ * CATV は QC・QU・QV を (`cable.catvChannels`。NIT を読めたら残りを一覧に置き換える)、SKY は H01〜H105 と衛星の中継器番号を総当たりする。
+  * 衛星は総当たりしないので、チャンネルの一覧は持たない。進み具合では 1 つと数える
+  * (放送の一覧を 1 回読む。CS はネットワークが 2 つなので 2 回選局するが、数は 1 のまま)
+  */
+@@ -1721,7 +1749,7 @@ export function scanTargets(
+       : type === "CATV"
+         ? ["CATV", catvChannels()]
+         : type === "SKY"
+-          ? ["SKY", skyChannels()]
++          ? ["SKY", [...skyChannels(), ...skySatelliteChannels()]]
+           : [type, [type]],
+   );
+ }
+diff --git a/src/lib/server/tuner.ts b/src/lib/server/tuner.ts
+index e996432..9e01a1b 100644
+--- a/src/lib/server/tuner.ts
++++ b/src/lib/server/tuner.ts
+@@ -65,6 +65,13 @@ const AGENT_CHANNEL = object({
+    * エージェントは値を解釈せず、そのまま返す
+    */
+   transport: optional(literal("ts", "tlv")),
++  /**
++   * 衛星 (JCSAT) のスカパー！プレミアムを中継器の番号で見つけたチャンネルか。スキャンが数字名の
++   * 総当たりで見つけた SKY のときだけ書く (フォーク独自拡張18)。この経路のエージェント (Mirakurun への橋) は
++   * 復号済みの TS を流すので、復号できるかは通常の規則で決める (`types.decodableService`)。
++   * 光 (`H01`〜`H105`) の SKY には書かない。エージェントは値を解釈せず、そのまま返す
++   */
++  skySatellite: optional(boolean),
+   services: array(
+     object({
+       serviceId: number,
+@@ -102,6 +109,7 @@ export function serviceAbilities(
+     channel.type,
+     channel.transport ?? "ts",
+     service.caSystemIds ?? [],
++    channel.skySatellite === true,
+   );
+   return {
+     decodable,
+diff --git a/src/lib/types.test.ts b/src/lib/types.test.ts
+index 2daedb2..562067e 100644
+--- a/src/lib/types.test.ts
++++ b/src/lib/types.test.ts
+@@ -50,6 +50,16 @@ describe("種別", () => {
+     expect(decodableService("CATV", "ts", [0x000a])).toBe(false);
+   });
+ 
++  test("衛星の中継器番号で見つけた SKY は、ほかの種別と同じ規則で復号できるか決める (フォーク独自拡張18)", () => {
++    // 受け側 (Mirakurun) が専用カードで復号済みの TS を流す。SKY の局に CA_system_id は付けないので、空なら復号できる
++    expect(decodableService("SKY", "ts", [], true)).toBe(true);
++    // CA_system_id があれば通常の規則どおり。プレミアムの 0x0001 では復号できず、B-CAS の 0x0005 なら復号できる
++    expect(decodableService("SKY", "ts", [0x0001], true)).toBe(false);
++    expect(decodableService("SKY", "ts", [0x0005], true)).toBe(true);
++    // 印が無ければ (光の SKY) 従来どおり復号できない
++    expect(decodableService("SKY", "ts", [], false)).toBe(false);
++  });
++
+   test("4K の局 (TLV) は、スクランブルしていなければ復号できる。ACAS にはまだ対応していない", () => {
+     // B-CAS と同じ 0x0005 でも、B-CAS のカードでは復号できない (ACAS が要る)
+     expect(decodableService("CATV", "tlv", [0x0005])).toBe(false);
+diff --git a/src/lib/types.ts b/src/lib/types.ts
+index aaa336b..771ccde 100644
+--- a/src/lib/types.ts
++++ b/src/lib/types.ts
+@@ -41,6 +41,7 @@ export interface VideoLoss {
+  * 番組表のタブにいつも並べる種別とその順 (地上波・BS・CS)。CATV と SKY のタブは番組表に出す局があるときだけ足す (`guideTabs`)。
+  * CATV (ケーブル) と SKY (スカパー！プレミアム) は、受信の設定では受けられる機材か選んだチューナーがあるときだけ並べる (`shownTypes`)。
+  * SKY の局は復号できないのでライブには出さず、番組表を読める局だけ番組表に出す (`services.epg_readable`)。
++ * 衛星の中継器番号で見つけた SKY は復号できる局もある (`decodableService`。フォーク独自拡張18)
+  * ルールの条件では局があれば選べる (`RuleDraft`)
+  */
+ export const CHANNEL_TYPES: readonly ChannelType[] = ["GR", "BS", "CS"];
+@@ -127,6 +128,9 @@ export const DESCRAMBLABLE: Record<Transport, readonly number[]> = {
+  *
+  * - SKY (スカパー！プレミアム) は復号できない。B-CAS ではない専用のカードが要り、そのカードにまだ対応していない
+  *   (エージェントもスクランブルされたまま流す。#1578)
++ * - ただし衛星 (JCSAT) の中継器番号で見つけた SKY (`skySatellite`。フォーク独自拡張18) は、受け側 (Mirakurun) が
++ *   専用カードで復号済みの TS を流すので、ほかの種別と同じ規則で決める。復号済みでも PMT の CA_system_id には
++ *   プレミアムのもの (0x0001) が残るので、CA_system_id では光の SKY と見分けられない。見つけた経路で見分ける
+  * - ほかは、CA_system_id が無い (スクランブルしていない) か、その伝送の形式の `DESCRAMBLABLE` にある CA_system_id があれば復号できる。
+  *   CA_system_id はスキャンで PMT (TS) か MPT (TLV) を読んだ CATV の局だけが持ち (`caSystemIds`)、ほかの種別は空なので復号できる。
+  *   ケーブルには B-CAS 以外の方式でスクランブルする局と、4K の局 (TLV。ACAS にまだ対応していない) がある。
+@@ -138,9 +142,10 @@ export function decodableService(
+   type: ChannelType,
+   transport: Transport,
+   caSystemIds: readonly number[],
++  skySatellite = false,
+ ): boolean {
+   return (
+-    type !== "SKY" &&
++    (type !== "SKY" || skySatellite) &&
+     (caSystemIds.length === 0 ||
+       caSystemIds.some((id) => DESCRAMBLABLE[transport].includes(id)))
+   );
