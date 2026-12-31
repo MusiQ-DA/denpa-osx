@@ -1,0 +1,117 @@
+diff --git a/src/lib/server/live.test.ts b/src/lib/server/live.test.ts
+index 5b474ea..185f295 100644
+--- a/src/lib/server/live.test.ts
++++ b/src/lib/server/live.test.ts
+@@ -1692,12 +1692,15 @@ describe("4K の局のライブ", () => {
+   test("元の TS で開いた追っかけは、録画の PMT の映像が HEVC なら放送の HEVC を写したものに替える (chaseRawServed)", () => {
+     const raw = { codec: "h264" as const, raw: true };
+     expect(chaseRawServed(raw, "hevc")).toEqual({ codec: "hevc", raw: false });
++    // H.264 の録画も元の TS は送らない (フォーク独自拡張21。画面の MPEG-2 のデコーダは H.264 をデコードできない)
++    expect(chaseRawServed(raw, "h264")).toEqual({ codec: "h264", raw: false });
+     // MPEG-2 の局の録画と、PMT を読めなかったものは元の TS のまま
+     expect(chaseRawServed(raw, "mpeg2")).toEqual(raw);
+     expect(chaseRawServed(raw, null)).toEqual(raw);
+     // 元の TS でないものは替えない (開く前に形式を決めてある)
+     const encoded = { codec: "h264" as const, raw: false };
+     expect(chaseRawServed(encoded, "hevc")).toEqual(encoded);
++    expect(chaseRawServed(encoded, "h264")).toEqual(encoded);
+   });
+ 
+   test("詰め替えた fMP4 の codecs は Main 10・Level 5.1 の hvc1", () => {
+@@ -1818,6 +1821,32 @@ describe("TS で送る 4K の局のライブ", () => {
+     expect(servedFormat(h264, "hevc", null)).toEqual(h264);
+   });
+ 
++  test("放送のままは H.264 の局ではエンコードに替える (フォーク独自拡張21)", () => {
++    const raw = { codec: "h264", raw: true } as const;
++    // 画面の MPEG-2 のデコーダは H.264 をデコードできないので、元の TS は送らない
++    expect(servedFormat(raw, "h264", null)).toEqual({
++      codec: "h264",
++      raw: false,
++    });
++    expect(servedFormat(raw, "h264", ["raw", "hevc", "h264"])).toEqual({
++      codec: "h264",
++      raw: false,
++    });
++    expect(servedFormat(raw, "h264", ["raw", "av1"])).toEqual({
++      codec: "av1",
++      raw: false,
++    });
++    expect(servedFormat(raw, "h264", ["raw", "hevc"])).toEqual({
++      codec: "hevc",
++      raw: false,
++    });
++    // 再生できる形式が無い (呼ぶ側が「再生できる形式がありません」で終える)
++    expect(servedFormat(raw, "h264", ["raw"])).toBeNull();
++    // 放送のままでないものは替えない
++    const h264 = { codec: "h264", raw: false } as const;
++    expect(servedFormat(h264, "h264", null)).toEqual(h264);
++  });
++
+   test("元の TS のまま送る HTTP の raw (?playable= が無い) は、HEVC の詰め替えに替えうるものと共有しない", () => {
+     const at = (keepsTs: boolean) =>
+       key("CATV", "QC14", 1, stereo, "raw", 0, null, 0, keepsTs);
+diff --git a/src/lib/server/live.ts b/src/lib/server/live.ts
+index e546440..fd8ef24 100644
+--- a/src/lib/server/live.ts
++++ b/src/lib/server/live.ts
+@@ -6693,18 +6693,32 @@ function serviceOf(serviceId: number) {
+  * 画面の MPEG-2 のデコーダ (WASM) は HEVC をデコードできない。端末が送ってきた再生できる形式に HEVC が無ければ
+  * (`playable` に `hevc` が無い)、4K の局と同じく縮めて SDR にした H.264 (それも無ければ AV1)。どれも無ければ null
+  * (呼ぶ側が「再生できる形式がありません」で終える)。`playable` が null なら送ってきていない。
+- * それ以外 (MPEG-2 の局・放送のままでない) は、リクエストされたまま
++ *
++ * **映像が H.264 の局 (`video` が `h264`) の放送のままも、元の TS は送らない** (フォーク独自拡張21)。
++ * 画面の MPEG-2 のデコーダは H.264 もデコードできない (映像の PES は MPEG-2 の I フレームと
++ * みなされずに捨てられ続け、音だけ出て映像が出ないままになる)。スカパー！プレミアムのように
++ * EIT が MPEG-2 と名乗る H.264 の局がこれにあたる。H.264 にエンコードして送り、再生できる形式に
++ * H.264 が無ければ AV1 (それも無ければ H.265)、どれも無ければ null。
++ * それ以外 (MPEG-2 の局・放送のままでない・PMT を読めなかった) は、リクエストされたまま
+  */
+ export function servedFormat(
+   asked: { codec: StreamCodec; raw: boolean },
+   video: ServiceVideo | null,
+   playable: readonly LiveFormat[] | null,
+ ): { codec: StreamCodec; raw: boolean } | null {
+-  if (video !== "hevc" || !asked.raw) return asked;
+-  if (playable === null || playable.includes("hevc"))
+-    return { codec: "hevc", raw: false };
+-  if (playable.includes("h264")) return { codec: "h264", raw: false };
++  if (!asked.raw || video === null || video === "mpeg2") return asked;
++  if (video === "hevc") {
++    if (playable === null || playable.includes("hevc"))
++      return { codec: "hevc", raw: false };
++    if (playable.includes("h264")) return { codec: "h264", raw: false };
++    if (playable.includes("av1")) return { codec: "av1", raw: false };
++    return null;
++  }
++  // H.264 の局 (フォーク独自拡張21)。放送のままは送らず、エンコードに替える
++  if (playable === null || playable.includes("h264"))
++    return { codec: "h264", raw: false };
+   if (playable.includes("av1")) return { codec: "av1", raw: false };
++  if (playable.includes("hevc")) return { codec: "hevc", raw: false };
+   return null;
+ }
+ 
+@@ -6712,14 +6726,18 @@ export function servedFormat(
+  * **元の TS で開いた追っかけが、録画のストリームの PMT を読んだあとで実際に送る形式** (`Session.runRaw`)。
+  * 開く前に録画の PMT を読めなかった (録り始めたばかり) ので、MPEG-2 の局の録画として元の TS で開いている。
+  * 映像が HEVC なら、4K の局の録画の放送のまま (`chaseForm`) と同じく放送の HEVC を写したもの (`copiesVideo`。変換の枠を使わない)。
+- * HEVC を再生できない端末は、答え (`tuned` の `broadcast`) を見て自分で次の形式に移る。それ以外はリクエストされたまま
++ * HEVC を再生できない端末は、答え (`tuned` の `broadcast`) を見て自分で次の形式に移る。
++ * **映像が H.264 の録画も、ライブと同じく元の TS は送らず H.264 にエンコードする** (フォーク独自拡張21。
++ * `servedFormat` の説明)。それ以外はリクエストされたまま
+  */
+ export function chaseRawServed(
+   asked: { codec: StreamCodec; raw: boolean },
+   video: ServiceVideo | null,
+ ): { codec: StreamCodec; raw: boolean } {
+-  if (video !== "hevc" || !asked.raw) return asked;
+-  return { codec: "hevc", raw: false };
++  if (!asked.raw || video === null || video === "mpeg2") return asked;
++  return video === "hevc"
++    ? { codec: "hevc", raw: false }
++    : { codec: "h264", raw: false };
+ }
+ 
+ /**
