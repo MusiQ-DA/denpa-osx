@@ -1,0 +1,803 @@
+diff --git a/docs/encode.md b/docs/encode.md
+index 241314a..0373b00 100644
+--- a/docs/encode.md
++++ b/docs/encode.md
+@@ -27,6 +27,15 @@ CM のチャプターも字幕トラックも付きません (どちらもエン
+ ルールで作る予約はルールの指定を写し、録り始めるときに録画へ写すので、あとから全体設定やルールを変えても録った録画の扱いは変わりません。
+ 残す場合に残るのは復号できた TS だけです (掛かったままの TS は残しません)。
+ 
++## 残した元の TS を保存先に置ける (フォークの独自拡張)
++
++**全体設定の「残した元の TS を保存先に置く」をオンにすると、エンコードし終えた録画の残した元の TS を、
++元の TS の置き場 (`RAW_DIR`) から保存先 (エンコードしたものの隣) へ移します。** 既定はオフです。
++エンコードが終わったときに移し、保存先に繋がらない間は置き場に残して、繋がったら 5 分ごとの確認で移します。
++オンにする前から残っている過去の録画も対象です。録画中の TS の書き先は変わりません。
++保存先を別の場所へ移すときは、保存先の中の元の TS の行も新しい保存先へ付け替えます。
++代わりに、保存先のディスクを失うと元の TS も一緒に失われます (「元の TS で観られるまま残す」最後の砦にはならなくなります)。
++
+ ## GPU でエンコードする (VA-API)
+ 
+ **GPU が見えれば、起動時に自分で見つけて使います。** コンテナに `/dev/dri` を渡してあれば、
+diff --git a/docs/library.md b/docs/library.md
+index c6a2039..236afac 100644
+--- a/docs/library.md
++++ b/docs/library.md
+@@ -78,7 +78,9 @@ AV1 を選ばずに H.265 と H.264 を選べば H.265 が主で、`hevc_path` 
+ Windows だけは、家の LAN の中の NAS の共有を `\\<NAS>\<共有>\…` で入れられます ([install-windows.md](install-windows.md#録画を外付けのディスクや-nas-に置く))。
+ 
+ - 保存先に入るのは、エンコードしたもの・エンコードしない録画と映像の無い録画の TS・サムネイル・切り抜きです。
+-  「元の TS も残す」で残す TS は `RAW_DIR` に置いたままです (節にそう出る)
++  「元の TS も残す」で残す TS は `RAW_DIR` に置いたままです (節にそう出る)。
++  ただしフォークの独自拡張の「残した元の TS を保存先に置く」をオンにすると、エンコードし終えたものは保存先へ移ります
++  ([encode.md](encode.md#残した元の-ts-を保存先に置ける-フォークの独自拡張))
+ - 選んだ場所は、DB の隣の `library.json` に持ちます ([data.md](data.md)・[config.md](config.md) の `ENCODED_DIR`)。DB には持たないので、
+   別の機械へ移す取り込みでは変わりません。書き直すのは、別の機械へ移す画面で録画の入った HDD を保存先に選んで取り込んだときだけです
+   ([migrate.md](migrate.md#hdd-を挿して保存先に選ぶ))
+diff --git a/src/lib/server/encoder.ts b/src/lib/server/encoder.ts
+index 45682f6..f63b54f 100644
+--- a/src/lib/server/encoder.ts
++++ b/src/lib/server/encoder.ts
+@@ -3073,6 +3073,19 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+       );
+     }
+   }
++  /*
++   * **残した元の TS は、設定がオンなら保存先へ置く** (フォークの独自拡張。`recorder.placeKeptOriginal`)。
++   * 保存先に繋がらなければ元の TS の置き場に残り、5 分ごとの確認 (`recorder.placeKeptOriginals`) が置き直す。
++   * `recorder` は `encoder` を import しているので、循環を避けて動的に import する
++   */
++  if (keepOriginalOf(recording) && ownsTs(recording)) {
++    const { placeKeptOriginal } = await import("./recorder");
++    placeKeptOriginal(recording.id).catch((error: unknown) =>
++      console.warn(
++        `[encode] 録画 ${recording.id} の元の TS を保存先に置けませんでした: ${String(error)}`,
++      ),
++    );
++  }
+   /*
+    * **前のもののうち、新しいものに置き換わらなかったものを消す** (行を書き換えてから。消してから書くと、その間の照合が
+    * 「保存先から消えた」と読む)。選ぶコーデックを変えた・名前が変わった・一部のコーデックが落ちたとき。
+diff --git a/src/lib/server/kept-original-encode.test.ts b/src/lib/server/kept-original-encode.test.ts
+new file mode 100644
+index 0000000..6e801a2
+--- /dev/null
++++ b/src/lib/server/kept-original-encode.test.ts
+@@ -0,0 +1,128 @@
++import { expect, test } from "bun:test";
++import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++import { eq } from "drizzle-orm";
++
++/**
++ * **エンコードが終わったら、残した元の TS を保存先へ置く** (フォークの独自拡張19。`encoder.runJob` の蹴り出し)。
++ * 偽 ffmpeg (`tests/fake/ffmpeg.sh`) でエンコードを通し、置く処理が非同期なので行が付け替わるまで待つ
++ */
++const root = mkdtempSync(join(tmpdir(), "denpa-kept-encode-"));
++const ffmpeg = join(root, "ffmpeg.sh");
++writeFileSync(
++  ffmpeg,
++  `#!/bin/sh\nexec '${join(process.cwd(), "tests/fake/ffmpeg.sh")}' "$@"\n`,
++  { mode: 0o755 },
++);
++const { config } = await import("./config");
++config.dbPath = join(root, "denpa.db");
++config.rawDir = join(root, "raw");
++config.encodedDir = join(root, "encoded");
++config.ffmpeg = ffmpeg;
++config.ffprobe = join(root, "no-ffprobe");
++mkdirSync(config.rawDir, { recursive: true });
++
++const { orm } = await import("./db");
++const { encodeJobs, recordings } = await import("./schema");
++const { enqueue, pump } = await import("./encoder");
++const { saveSettings } = await import("./settings");
++
++const now = Date.now();
++const ts = join(config.rawDir, "番組-1.m2ts");
++
++/** TS の null パケット (中身は読まない。偽 ffmpeg が読んだことにする) */
++function writeTs(): void {
++  const packet = new Uint8Array(188);
++  packet[0] = 0x47;
++  packet[1] = 0x1f;
++  packet[2] = 0xff;
++  packet[3] = 0x10;
++  writeFileSync(
++    ts,
++    Buffer.concat(Array.from({ length: 64 }, () => Buffer.from(packet))),
++  );
++}
++
++function seed(): void {
++  orm().delete(recordings).run();
++  orm().delete(encodeJobs).run();
++  writeTs();
++  orm()
++    .insert(recordings)
++    .values({
++      id: 1,
++      service_id: 1,
++      name: "番組",
++      series: "番組",
++      start_at: now,
++      end_at: now + 600_000,
++      finished_at: now + 600_000,
++      ts_path: ts,
++      created_at: now,
++      updated_at: now,
++    })
++    .run();
++}
++
++function row() {
++  return orm().select().from(recordings).where(eq(recordings.id, 1)).get()!;
++}
++
++async function encode(): Promise<void> {
++  const jobId = enqueue(1);
++  pump();
++  for (;;) {
++    const job = orm()
++      .select()
++      .from(encodeJobs)
++      .where(eq(encodeJobs.id, jobId))
++      .get()!;
++    if (job.state !== "queued" && job.state !== "running") {
++      expect(job.state).toBe("done");
++      return;
++    }
++    await Bun.sleep(50);
++  }
++}
++
++/** 元の TS が保存先へ移るまで待つ (置く処理はエンコードの後始末とは別に非同期で走る) */
++async function waitMoved(): Promise<string> {
++  for (let i = 0; i < 200; i++) {
++    const path = row().ts_path;
++    if (path !== null && path !== ts) return path;
++    await Bun.sleep(50);
++  }
++  throw new Error("元の TS が保存先へ移りませんでした");
++}
++
++test("設定がオンなら、エンコードが終わった録画の元の TS は保存先へ移る", async () => {
++  seed();
++  saveSettings({
++    codecs: ["av1"],
++    keepOriginal: true,
++    keepOriginalInLibrary: true,
++  });
++  await encode();
++  expect(row().library_path).not.toBeNull();
++  const moved = await waitMoved();
++  expect(moved.startsWith(config.encodedDir)).toBe(true);
++  expect(existsSync(moved)).toBe(true);
++  expect(existsSync(ts)).toBe(false);
++}, 60_000);
++
++test("設定がオフなら、エンコードが終わっても元の TS は置き場に残る", async () => {
++  seed();
++  saveSettings({
++    codecs: ["av1"],
++    keepOriginal: true,
++    keepOriginalInLibrary: false,
++  });
++  await encode();
++  expect(row().library_path).not.toBeNull();
++  // 置く処理が走らないことの確認に、少し待ってから見る
++  await Bun.sleep(500);
++  expect(row().ts_path).toBe(ts);
++  expect(existsSync(ts)).toBe(true);
++}, 60_000);
+diff --git a/src/lib/server/kept-original.test.ts b/src/lib/server/kept-original.test.ts
+new file mode 100644
+index 0000000..ed8038d
+--- /dev/null
++++ b/src/lib/server/kept-original.test.ts
+@@ -0,0 +1,225 @@
++import { afterEach, beforeEach, describe, expect, test } from "bun:test";
++import {
++  existsSync,
++  mkdirSync,
++  mkdtempSync,
++  readFileSync,
++  rmSync,
++  statSync,
++  utimesSync,
++  writeFileSync,
++} from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join } from "node:path";
++
++import { eq } from "drizzle-orm";
++
++/**
++ * 残した元の TS を保存先に置く (フォークの独自拡張19。`recorder.placeKeptOriginal`)。
++ * DB と置き場を一時フォルダへ向け、保存先の繋がりは `library.json` と目印ファイルで作る
++ * (`storage-move.test.ts` と同じ組み立て)
++ */
++const { config } = await import("./config");
++const root = mkdtempSync(join(tmpdir(), "denpa-kept-"));
++config.dbPath = join(root, "data", "denpa.db");
++config.dataDir = dirname(config.dbPath);
++mkdirSync(join(root, "data"));
++config.rawDir = join(root, "raw");
++mkdirSync(config.rawDir);
++config.diskLowThreshold = 0;
++
++const { orm } = await import("./db");
++const {
++  encodeJobs,
++  recordings,
++  settings: settingsTable,
++} = await import("./schema");
++const storage = await import("./storage");
++const { libraryFile, load, markerName, saveFile } = storage;
++const move = await import("./storage-move");
++const { placeKeptOriginal, placeKeptOriginals } = await import("./recorder");
++const { saveSettings, settings } = await import("./settings");
++const { libraryCandidates } = await import("./library");
++
++const ID = "0123456789abcdef0123456789abcdef";
++
++let n = 0;
++let current: string;
++beforeEach(() => {
++  n++;
++  current = join(root, `current${n}`);
++  config.encodedDir = current;
++  mkdirSync(current, { recursive: true });
++  orm().delete(recordings).run();
++  orm().delete(encodeJobs).run();
++  orm().delete(settingsTable).run();
++});
++afterEach(async () => {
++  await move.settled();
++  move.resetForTest();
++  storage.setSwitching(false);
++  storage.rememberProbe(null);
++  rmSync(libraryFile(), { force: true });
++  load("win32");
++});
++
++function put(dir: string, rel: string, body = "x"): string {
++  const path = join(dir, rel);
++  mkdirSync(dirname(path), { recursive: true });
++  writeFileSync(path, body);
++  return path;
++}
++
++function row(
++  id: number,
++  values: Partial<typeof recordings.$inferInsert>,
++): void {
++  orm()
++    .insert(recordings)
++    .values({
++      id,
++      service_id: 1,
++      name: `録画${id}`,
++      series: "番組",
++      start_at: 1_700_000_000_000,
++      end_at: 1_700_000_060_000,
++      finished_at: 1_700_000_060_000,
++      created_at: 0,
++      updated_at: 0,
++      ...values,
++    })
++    .run();
++}
++
++/** エンコードし終えて、元の TS が置き場に残っている録画を用意する */
++function encoded(id: number, body = "ts-body"): { ts: string } {
++  const ts = put(config.rawDir, `kept${n}-${id}.m2ts`, body);
++  const mkv = put(current, `番組${id}/enc.mkv`, "mkv");
++  row(id, { ts_path: ts, library_path: mkv });
++  return { ts };
++}
++
++function got(id: number) {
++  return orm().select().from(recordings).where(eq(recordings.id, id)).get()!;
++}
++
++function setKeepOriginal(id: number, value: number): void {
++  orm()
++    .update(recordings)
++    .set({ keep_original: value })
++    .where(eq(recordings.id, id))
++    .run();
++}
++
++describe("残した元の TS を保存先に置く", () => {
++  test("設定がオンなら、エンコードし終えた録画の元の TS が保存先へ移り、行が付け替わる", async () => {
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: true });
++    const { ts } = encoded(1);
++    expect(await placeKeptOriginal(1)).toBe(true);
++    const after = got(1);
++    expect(after.ts_path).not.toBe(ts);
++    expect(after.ts_path!.startsWith(current)).toBe(true);
++    expect(readFileSync(after.ts_path!, "utf8")).toBe("ts-body");
++    expect(existsSync(ts)).toBe(false);
++    // 移し終えたものはもう触らない
++    expect(await placeKeptOriginal(1)).toBe(false);
++    expect(await placeKeptOriginals()).toBe(0);
++  });
++
++  test("設定がオフなら移さず、確認 (placeKeptOriginals) も何もしない", async () => {
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: false });
++    const { ts } = encoded(1);
++    expect(await placeKeptOriginal(1)).toBe(false);
++    expect(await placeKeptOriginals()).toBe(0);
++    expect(got(1).ts_path).toBe(ts);
++    expect(existsSync(ts)).toBe(true);
++  });
++
++  test("録画ごとの指定が全体設定に勝つ (残す指定なら移し、残さない指定なら移さない)", async () => {
++    saveSettings({ keepOriginal: false, keepOriginalInLibrary: true });
++    encoded(1);
++    setKeepOriginal(1, 1);
++    expect(await placeKeptOriginal(1)).toBe(true);
++
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: true });
++    const { ts } = encoded(2);
++    setKeepOriginal(2, 0);
++    expect(await placeKeptOriginal(2)).toBe(false);
++    expect(existsSync(ts)).toBe(true);
++  });
++
++  test("エンコードしていない録画と、取り込んだ TS は移さない", async () => {
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: true });
++    const plain = put(config.rawDir, `kept${n}-3.m2ts`, "plain");
++    row(3, { ts_path: plain, library_path: null });
++    expect(await placeKeptOriginal(3)).toBe(false);
++    expect(existsSync(plain)).toBe(true);
++
++    const { ts } = encoded(4);
++    orm()
++      .update(recordings)
++      .set({ imported_ts: ts })
++      .where(eq(recordings.id, 4))
++      .run();
++    expect(await placeKeptOriginal(4)).toBe(false);
++    expect(existsSync(ts)).toBe(true);
++  });
++
++  test("エンコードのジョブがある間は移さず、終われば移る", async () => {
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: true });
++    const { ts } = encoded(1);
++    orm()
++      .insert(encodeJobs)
++      .values({ recording_id: 1, state: "queued", created_at: 0 })
++      .run();
++    expect(await placeKeptOriginal(1)).toBe(false);
++    expect(existsSync(ts)).toBe(true);
++    orm().update(encodeJobs).set({ state: "done" }).run();
++    expect(await placeKeptOriginal(1)).toBe(true);
++    expect(existsSync(ts)).toBe(false);
++  });
++
++  test("保存先に繋がらない間は置き場に残り、繋がったら確認が置く (過去の分も対象)", async () => {
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: true });
++    const { ts } = encoded(1);
++    // 保存先を選んだことにして、目印ファイルを置かない = 繋がっていない
++    saveFile({ path: current, id: ID });
++    load("win32");
++    expect(await placeKeptOriginal(1)).toBe(false);
++    expect(await placeKeptOriginals()).toBe(0);
++    expect(got(1).ts_path).toBe(ts);
++    expect(existsSync(ts)).toBe(true);
++    writeFileSync(join(current, markerName(ID)), "");
++    expect(await placeKeptOriginals()).toBe(1);
++    const after = got(1);
++    expect(after.ts_path!.startsWith(current)).toBe(true);
++    expect(existsSync(ts)).toBe(false);
++  });
++
++  test("落ちる前に置いてあった同じものは、2 本目を作らずに使う", async () => {
++    saveSettings({ keepOriginal: true, keepOriginalInLibrary: true });
++    const { ts } = encoded(1);
++    const [bare] = libraryCandidates(got(1), ".m2ts");
++    mkdirSync(dirname(bare!), { recursive: true });
++    writeFileSync(bare!, "ts-body");
++    const st = statSync(ts);
++    utimesSync(bare!, st.atime, st.mtime);
++    expect(await placeKeptOriginal(1)).toBe(true);
++    expect(got(1).ts_path).toBe(bare!);
++    expect(existsSync(ts)).toBe(false);
++  });
++
++  test("保存先を移したあとは、保存先の中の元の TS の行も新しい保存先を指す", () => {
++    const gone = join(root, `gone${n}`);
++    const tsAbs = join(gone, "番組/kept.m2ts");
++    put(current, "a.mkv", "aaa");
++    row(1, { library_path: "a.mkv", ts_path: tsAbs });
++    saveFile({ path: current, id: ID, detach: gone });
++    load("win32");
++    writeFileSync(join(current, markerName(ID)), "");
++    expect(move.rewriteDetached()).toBe(true);
++    expect(got(1).ts_path).toBe(join(current, "番組/kept.m2ts"));
++    // 新しい設定の既定はオフ
++    expect(settings().keepOriginalInLibrary).toBe(false);
++  });
++});
+diff --git a/src/lib/server/recorder.ts b/src/lib/server/recorder.ts
+index e0820f5..b98d00a 100644
+--- a/src/lib/server/recorder.ts
++++ b/src/lib/server/recorder.ts
+@@ -1,13 +1,13 @@
+ import { once } from "node:events";
+ import { existsSync, mkdirSync, type Stats, statSync } from "node:fs";
+-import { dirname, extname } from "node:path";
++import { dirname, extname, sep } from "node:path";
+ 
+ import type { EitEvent } from "@danything/arib/eit";
+ import { MmtServiceFilter } from "@danything/arib/mmt-service-filter";
+ import { ServiceFilter } from "@danything/arib/service-filter";
+ import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+ 
+-import { RECORDED_EXT } from "#lib/source.js";
++import { ownsTs, RECORDED_EXT } from "#lib/source.js";
+ import { TsHead } from "#lib/ts/ts-head.js";
+ 
+ import { time as clockOf } from "../format";
+@@ -28,6 +28,7 @@ import {
+   aribServiceId,
+   encodeInput,
+   enqueue,
++  keepOriginalOf,
+   placing,
+ } from "./encoder";
+ import { savePrograms } from "./epg";
+@@ -1475,6 +1476,153 @@ export async function placePending(): Promise<number> {
+   return placed;
+ }
+ 
++/** `dir` の下にあるか (`dir` そのものも含む) */
++function inDir(dir: string, path: string): boolean {
++  return path === dir || path.startsWith(dir + sep);
++}
++
++/**
++ * **残した元の TS を保存先に置く** (フォークの独自拡張。「残した元の TS を保存先に置く」設定がオンのとき)。
++ * エンコードし終えた録画の元の TS は、残す設定 (`encoder.keepOriginalOf`) でも元の TS の置き場
++ * (`RAW_DIR`) に残る。それを保存先 (エンコードしたものの隣) へ移し、行の `ts_path` を付け替える。
++ * `ts_path` は置き場の外のパスを絶対のまま持てる (`schema.ts` の `mediaPath`) ので、付け替えは列の値だけで済む。
++ * 録画中の TS の書き先 (置き場の作業領域としての役割) は変えない
++ *
++ * 置く処理は `placeRecorded` と同じく 1 本ずつ順に流し (`placeQueue`)、保存先に繋がらなければ
++ * 置かずに待つ (5 分ごとの確認 `placeKeptOriginals` が置き直す)
++ *
++ * @returns 置けたら true
++ */
++export function placeKeptOriginal(recordingId: number): Promise<boolean> {
++  if (placing.has(recordingId)) return Promise.resolve(false);
++  placing.add(recordingId);
++  const run = placeQueue
++    .then(() => placeKeptOne(recordingId))
++    .finally(() => placing.delete(recordingId));
++  placeQueue = run.catch(() => undefined);
++  return run;
++}
++
++async function placeKeptOne(recordingId: number): Promise<boolean> {
++  const recording = recordingById(recordingId);
++  if (
++    recording === undefined ||
++    !settings().keepOriginalInLibrary ||
++    recording.deleted_at !== null ||
++    recording.finished_at === null ||
++    recording.place_pending ||
++    recording.ts_path === null ||
++    recording.library_path === null
++  )
++    return false;
++  /*
++   * 対象は「残すと決めた元の TS」だけ。残さない指定のもの (エンコードの失敗で残っているものを含む) と、
++   * 取り込んだ TS (ユーザーのファイル。`source.ownsTs`) は動かさない
++   */
++  if (!keepOriginalOf(recording) || !ownsTs(recording)) return false;
++  // 再エンコードや CM の再検出が元の TS を読んでいる間は移さない (`placeOne` と同じ)
++  if (activeEncodeJob(recordingId) !== undefined) return false;
++  const ts = recording.ts_path;
++  /*
++   * 移すのは元の TS の置き場に残っているものだけ。既に保存先の中にあるもの (保存先が置き場の
++   * 内側にある構成で移し終えたものを含む) と、置き場の外のものは触らない
++   */
++  if (!inDir(config.rawDir, ts) || inDir(config.encodedDir, ts)) return false;
++  if (!reachable()) {
++    console.log(
++      `[recorder] 保存先に繋がらないため、録画 ${recording.id} の元の TS を置くのを待ちます (元の TS は ${ts} に残します)`,
++    );
++    return false;
++  }
++  // 元の TS が無ければ置きようがない。行の直しは照合 (`files.reconcile`) に任せる
++  if (tsMissing(ts)) return false;
++  // 落ちる前に途中まで置いていたら、2 本目を作らずにそれを使う (`placeOne` の `placedBefore` と同じ)
++  const before = placedBefore(recording, ts);
++  const dest = before ?? libraryPath(recording, extname(ts));
++  try {
++    if (before === null) {
++      ensureDir(dirname(dest));
++      await placeFile(ts, dest);
++    } else {
++      console.log(
++        `[recorder] 録画 ${recording.id} の元の TS は ${dest} に置いてあったので、それを使います`,
++      );
++      removeIfExists(ts);
++    }
++  } catch (error) {
++    if (error instanceof StorageUnreachable) {
++      console.log(
++        `[recorder] 保存先に繋がらないため、録画 ${recording.id} の元の TS を置くのを待ちます`,
++      );
++      return false;
++    }
++    console.warn(
++      `[recorder] 録画 ${recording.id} の元の TS を保存先に置けませんでした。5 分後にもう一度置きます: ${String(error)}`,
++    );
++    return false;
++  }
++  /*
++   * **行を書くのは置いてから。** 置いている間に消された・元の TS が差し替わった録画には書かない
++   * (書くと、消した行に保存先のパスが入り、どの片付けも消さないファイルが残る)。そのときは置いたものを消す
++   */
++  const moved = orm()
++    .update(recordings)
++    .set({ ts_path: dest, updated_at: now() })
++    .where(
++      and(
++        eq(recordings.id, recording.id),
++        isNull(recordings.deleted_at),
++        eq(recordings.ts_path, ts),
++      ),
++    )
++    .returning({ id: recordings.id })
++    .get();
++  if (moved === undefined) {
++    removeIfExists(dest);
++    removeSidecars(dest);
++    console.log(
++      `[recorder] 置いている間に録画 ${recording.id} が変わったため、置いた元の TS を消しました`,
++    );
++    return false;
++  }
++  emit("recordings");
++  return true;
++}
++
++/**
++ * **残した元の TS を保存先に置き直す** (5 分ごと。`runtime.ts`)。
++ * エンコードが終わったときに置き損ねたもの (保存先が外れていた等) と、設定をオンにする前から
++ * 元の TS の置き場に残っている過去の録画が対象。保存先に繋がらなければ何もしない
++ */
++export async function placeKeptOriginals(): Promise<number> {
++  if (!settings().keepOriginalInLibrary) return 0;
++  const waiting = orm()
++    .select({ id: recordings.id })
++    .from(recordings)
++    .where(
++      and(
++        isNull(recordings.deleted_at),
++        isNotNull(recordings.finished_at),
++        isNotNull(recordings.ts_path),
++        isNotNull(recordings.library_path),
++      ),
++    )
++    .all();
++  if (waiting.length === 0 || !(await readReachable())) return 0;
++  let placed = 0;
++  // 1 本が例外で落ちても、残りは置く
++  for (const { id } of waiting) {
++    try {
++      if (await placeKeptOriginal(id)) placed++;
++    } catch (error) {
++      console.warn(
++        `[recorder] 録画 ${id} の元の TS を保存先に置けませんでした: ${String(error)}`,
++      );
++    }
++  }
++  return placed;
++}
++
+ /**
+  * その録画が終わっているべき時刻。**末尾を譲っていればそこまで** (`record_to`)。
+  *
+diff --git a/src/lib/server/runtime.ts b/src/lib/server/runtime.ts
+index 0be20fb..0a564e6 100644
+--- a/src/lib/server/runtime.ts
++++ b/src/lib/server/runtime.ts
+@@ -38,6 +38,7 @@ import {
+ import { flushLive } from "./ranking-watch";
+ import {
+   activeRecordingIds,
++  placeKeptOriginals,
+   placePending,
+   recoverOrphanedRecordings,
+   stopRecording,
+@@ -227,6 +228,7 @@ export function start(): void {
+     if (!(await bootStorage())) return;
+     await watchStorage();
+     await placePending();
++    await placeKeptOriginals();
+   });
+   // 移している途中の追いつく周 (5 分ごと) と、待っているものが無くなったときの切り替え
+   every(MOVE_CHECK, "storage-move", moveTick);
+@@ -303,12 +305,14 @@ export function start(): void {
+      * まず保存先に繋がっているかを確かめ、2 回続けて読めなければ通知する (`storage-watch.watchStorage`)。UNC の保存先は、
+      * この回の照合と置く処理もこの結果を使う (`storage.reachable`)。
+      * 照合より先に、移さずに切り替えたあとの行の書き換え (繋がった回) と前の保存先の片付けをする (`storage-move.storageTick`)。
+-     * 照合のあとで、保存先に置くのを待っている録画を置き直す (`recorder.placePending`)
++     * 照合のあとで、保存先に置くのを待っている録画を置き直す (`recorder.placePending`)。
++     * 残した元の TS を保存先に置く設定なら、置き損ねたものと過去の分も置き直す (`recorder.placeKeptOriginals`)
+      */
+     await watchStorage();
+     await storageTick();
+     await reconcile();
+     await placePending();
++    await placeKeptOriginals();
+   });
+ 
+   /*
+diff --git a/src/lib/server/settings.ts b/src/lib/server/settings.ts
+index c0efb40..5371577 100644
+--- a/src/lib/server/settings.ts
++++ b/src/lib/server/settings.ts
+@@ -47,6 +47,12 @@ interface Settings {
+   encode: boolean;
+   /** エンコードしたあとも元の TS を残すか */
+   keepOriginal: boolean;
++  /**
++   * **残した元の TS を保存先に置くか** (フォークの独自拡張)。オンなら、エンコードし終えた録画の
++   * 残した元の TS を、元の TS の置き場 (`RAW_DIR`) から保存先 (`ENCODED_DIR`) へ移す
++   * (`recorder.placeKeptOriginal`)。既定はオフ (置き場に残したまま)
++   */
++  keepOriginalInLibrary: boolean;
+   /**
+    * データ放送に渡す郵便番号 (数字 7 桁。空なら渡さない)。
+    *
+@@ -166,6 +172,7 @@ const SETTING_KEYS = [
+   "hwChoice",
+   "liveHwChoice",
+   "keepOriginal",
++  "keepOriginalInLibrary",
+   "postalCode",
+   "prefecture",
+   "bmlNetwork",
+@@ -201,6 +208,7 @@ export function settings(): Settings {
+     liveHwChoice: parseHwChoice(stored("liveHwChoice")),
+     encode: codecs.length > 0,
+     keepOriginal: flag("keepOriginal", false),
++    keepOriginalInLibrary: flag("keepOriginalInLibrary", false),
+     postalCode: normalizePostalCode(stored("postalCode") ?? ""),
+     prefecture: normalizePrefecture(stored("prefecture")),
+     // テレビと同じく通信できるのが既定。設定画面の説明の 1 行目で、視聴の記録が送られうることを出す
+diff --git a/src/lib/server/storage-move.ts b/src/lib/server/storage-move.ts
+index 7d97108..9de9353 100644
+--- a/src/lib/server/storage-move.ts
++++ b/src/lib/server/storage-move.ts
+@@ -1202,6 +1202,41 @@ function relativizeRows(base: string): number {
+   return changed;
+ }
+ 
++/**
++ * **保存先の中に置いた残した元の TS の行を、新しい保存先へ付け替える** (フォークの独自拡張)。
++ * `ts_path` は元の TS の置き場からの相対で持つ決まりなので、保存先の中のものは絶対パスのまま入っている。
++ * 保存先を移すと実体は新しい保存先へコピーされる (`collect`) が、行は前の保存先を指したままになるので、
++ * `base` (前の保存先) の下を指すものを新しい保存先 (`config.encodedDir`) の下に付け替える。
++ * `relativizeRows` と同じ場所 (最後の 1 周と、移さずに切り替えたあとの書き換え) で呼ぶ
++ *
++ * @returns 付け替えた行の数
++ */
++function relocateKeptOriginals(base: string): number {
++  let changed = 0;
++  const rows = orm()
++    .select({ id: recordings.id, ts_path: raw(recordings.ts_path) })
++    .from(recordings)
++    .all();
++  for (const row of rows) {
++    if (row.ts_path === null) continue;
++    const rel = relativeTo(base, row.ts_path);
++    if (rel === null) continue;
++    const next = join(config.encodedDir, rel);
++    if (next === row.ts_path) continue;
++    orm()
++      .update(recordings)
++      .set({ ts_path: sql`${next}`, updated_at: now() })
++      .where(eq(recordings.id, row.id))
++      .run();
++    changed++;
++  }
++  if (changed > 0)
++    console.log(
++      `[storage] 保存先の中の元の TS の行を ${changed} 件、新しい保存先へ付け替えました`,
++    );
++  return changed;
++}
++
+ /** 行の書き換え 1 つ。控えの列を直す (主を繰り上げるなら `library` も) か、`files.retireMissing` に渡す */
+ type Rewrite =
+   | {
+@@ -1253,6 +1288,7 @@ export function rewriteDetached(): boolean {
+     return false;
+   }
+   const relativized = relativizeRows(file.detach);
++  relocateKeptOriginals(file.detach);
+   const rows = orm()
+     .select({
+       id: recordings.id,
+@@ -1490,6 +1526,7 @@ async function confirmOrRevert(
+       loose: toFirst(config.encodedDir),
+     });
+     relativizeRows(cleanup.from);
++    relocateKeptOriginals(cleanup.from);
+   } catch (thrown) {
+     const reason =
+       thrown instanceof MoveStop
+@@ -1584,6 +1621,8 @@ export interface StorageView {
+   rawKept: boolean;
+   /** 元の TS の置き場 (「元の TS も残す」がオンのときに出す) */
+   rawDir: string;
++  /** 残した元の TS を保存先に置く設定か (フォークの独自拡張。オンなら上の文言が変わる) */
++  keptInLibrary: boolean;
+   move: {
+     to: string;
+     done: number;
+@@ -1626,6 +1665,7 @@ export function storageView(choosable: boolean): StorageView {
+     state,
+     rawKept: settings().keepOriginal,
+     rawDir: config.rawDir,
++    keptInLibrary: settings().keepOriginalInLibrary,
+     move:
+       move === undefined
+         ? null
+diff --git a/src/routes/settings/recording/+page.server.ts b/src/routes/settings/recording/+page.server.ts
+index 8e286e8..7a4ee98 100644
+--- a/src/routes/settings/recording/+page.server.ts
++++ b/src/routes/settings/recording/+page.server.ts
+@@ -236,6 +236,7 @@ export const actions = {
+       // 並びは HW_CODECS のまま (AV1 → H.265 → H.264)
+       codecs,
+       keepOriginal: form.get("keepOriginal") === "on",
++      keepOriginalInLibrary: form.get("keepOriginalInLibrary") === "on",
+       hwChoice,
+       liveHwChoice,
+     });
+diff --git a/src/routes/settings/recording/+page.svelte b/src/routes/settings/recording/+page.svelte
+index 127d218..56016d6 100644
+--- a/src/routes/settings/recording/+page.svelte
++++ b/src/routes/settings/recording/+page.svelte
+@@ -437,6 +437,15 @@
+             hint="エンコードしたあとも元の TS を消しません。容量を多く使います"
+           />
+         </div>
++        <div class="field">
++          <span class="field-label">元の TS の置き場所</span>
++          <CheckRow
++            name="keepOriginalInLibrary"
++            checked={recording.keepOriginalInLibrary}
++            title="残した元の TS を保存先に置く"
++            hint="エンコードが終わったら、残した元の TS をエンコードしたものと同じ保存先へ移します。保存先に繋がらない間は元の置き場に残し、繋がったら移します。保存先のディスクを失うと、元の TS も一緒に失われます"
++          />
++        </div>
+       </form>
+       <!-- 「再確認」が送るフォーム。ボタンは映像コーデックの下にあり、`form="probe-hw"` で指す -->
+       <form
+diff --git a/src/routes/settings/recording/Storage.svelte b/src/routes/settings/recording/Storage.svelte
+index 94b753f..e520a31 100644
+--- a/src/routes/settings/recording/Storage.svelte
++++ b/src/routes/settings/recording/Storage.svelte
+@@ -219,7 +219,11 @@
+     {/if}
+     {#if storage.rawKept}
+       <p class="small muted" data-testid="storage-raw">
+-        残した元の TS は <span class="mono">{storage.rawDir}</span> に置きます
++        {#if storage.keptInLibrary}
++          残した元の TS は保存先に置きます
++        {:else}
++          残した元の TS は <span class="mono">{storage.rawDir}</span> に置きます
++        {/if}
+       </p>
+     {/if}
+     {#if storage.notice !== null}
