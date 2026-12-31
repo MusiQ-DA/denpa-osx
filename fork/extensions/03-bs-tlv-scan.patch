@@ -1,5 +1,5 @@
 diff --git a/src/lib/server/satellite-lineup.ts b/src/lib/server/satellite-lineup.ts
-index 564aa0c3..b8dca121 100644
+index 564aa0c..b8dca12 100644
 --- a/src/lib/server/satellite-lineup.ts
 +++ b/src/lib/server/satellite-lineup.ts
 @@ -245,8 +245,12 @@ async function fill(
@@ -18,7 +18,7 @@ index 564aa0c3..b8dca121 100644
        leftoverNetworks(channels, type, stored),
        lineup,
 diff --git a/src/lib/server/satellite.ts b/src/lib/server/satellite.ts
-index 085f5b4c..a3bf7a80 100644
+index 085f5b4..a3bf7a8 100644
 --- a/src/lib/server/satellite.ts
 +++ b/src/lib/server/satellite.ts
 @@ -43,6 +43,18 @@ const ENTRANCES: Record<SatelliteType, readonly string[]> = {
@@ -59,7 +59,7 @@ index 085f5b4c..a3bf7a80 100644
  export function channelName(
    type: SatelliteType,
 diff --git a/src/lib/server/scan.ts b/src/lib/server/scan.ts
-index 23428bd8..988b69eb 100644
+index 6639f4b..ce85747 100644
 --- a/src/lib/server/scan.ts
 +++ b/src/lib/server/scan.ts
 @@ -30,7 +30,11 @@
@@ -115,7 +115,7 @@ index 23428bd8..988b69eb 100644
    };
    if (reader.complete)
      return {
-@@ -960,7 +972,8 @@ class Scanner {
+@@ -958,7 +970,8 @@ class Scanner {
      const known = knownNames(current);
      const lineup = await readLineup(
        type,
@@ -125,7 +125,7 @@ index 23428bd8..988b69eb 100644
        {
          timeout: TUNE_TIMEOUT,
          abort: this.aborter.signal,
-@@ -972,15 +985,18 @@ class Scanner {
+@@ -970,15 +983,18 @@ class Scanner {
      );
      for (const line of lineup.log) this.onProgress({ line });
      if (this.aborted) return;
@@ -144,10 +144,10 @@ index 23428bd8..988b69eb 100644
      }
 -    for (const entry of lineup.channels)
 -      this.found.set(`${type}:${entry.channel}`, entry);
-     this.lineups.add(type);
      const services = lineup.channels.reduce(
        (sum, entry) => sum + entry.services.length,
-@@ -993,14 +1009,115 @@ class Scanner {
+       0,
+@@ -990,14 +1006,115 @@ class Scanner {
      });
    }
  
