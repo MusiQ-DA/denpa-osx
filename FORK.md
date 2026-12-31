@@ -215,6 +215,31 @@
     の局と PMT を読めなかったときは今までどおり。番組表に出る符号の
     ほうは拡張20が担う (番組表の取得が回った局から直る)。
 
+22. **H.264 の録画を元の TS (MPEG-2) で出さない** (`22-recorded-h264-not-raw.patch`)
+    録画の観る画面は、出すもの (`playback.playbackPlan` の `offers`) が
+    取り決めで、元の TS (`codec: "mpeg2", way: "raw"`) が並べば画面は
+    それを選んで MPEG-2 のデコーダ (WASM) に流し、流す側
+    (`streamResponse`) もそのオファーで門を開ける。ところが録画の
+    放送の符号 (`recordedBroadcast`) は、共有型 `BroadcastCodec` に
+    H.264 が無いため H.264 の録画 (スカパー！プレミアム) も `mpeg2` に
+    丸められ (実体は `recorded-broadcast.ts` の `codecOf`)、H.264 の
+    録画に元の TS が出て、音だけ出て映像が出ないままになっていた。
+    ライブと追っかけは送る前に実物の符号を見て替える (拡張21) が、
+    観る画面にはその仕掛けが無い。そこで `recorded-broadcast.ts` に、
+    同じ PMT から丸めない実物の符号を返す `recordedVideo` を足し
+    (読んだ答えは `recordedBroadcast`・`recordedMedia` と同じ控えに
+    覚える)、`playbackPlan` は実物が MPEG-2 の録画にだけ元の TS を
+    出すようにした。実物を読めなかった録画は今までどおり出す。
+    `BroadcastCodec` 自体は変えていない (追っかけの開き方・
+    インターレースの判定・メニューの並びなどに波及するため)。実物が
+    H.264 の録画は、変換の H.264・AV1 だけが出る。
+    隔離インスタンス + 実 EQ12 (Mirakurun) で実証済み: 日テレプラス
+    (SKY) を約48秒取り込んだ録画で、osx.4 では元の TS が出て画面が
+    26秒間ずっと真っ黒 (非黒率 0) だったのが、osx.5 では元の TS が
+    出ず、開いて約2秒で映像が出て再生が進んだ (非黒率 1.0、再生位置
+    6.0秒→8.2秒)。`stream?codec=mpeg2` の直接のリクエストも 404 に
+    なる。
+
 ### 自動追従
 
 - `fork/apply_patches.py` / `.github/workflows/follow-upstream.yml`: 本家の新版への
