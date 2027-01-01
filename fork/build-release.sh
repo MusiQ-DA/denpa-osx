@@ -69,6 +69,14 @@ for ARCH in x64 arm64; do
     && grep -qF 'dirname(process.execPath)' build/adapter-bun.js \
     && "$BUN" build --compile --trim "--target=bun-darwin-$ARCH" --outfile denpa ./server.js)
 
+  # bundle check: if the dirname import for adapter-bun is dropped from
+  # the bundle, the server dies at startup with ReferenceError
+  # (the v2.90.3-osx.1 defect). Fail the build instead of publishing.
+  if grep -aq 'dir = dirname(process.execPath)' "$OUT/compile-$ARCH/denpa"; then
+    echo "error: darwin-$ARCH bundle has an unbound dirname (adapter-bun import dropped)" >&2
+    exit 1
+  fi
+
   rm -rf "$OUT/stage-server-$ARCH"
   mkdir -p "$OUT/stage-server-$ARCH/app/build"
   cp "$OUT/compile-$ARCH/denpa" "$OUT/stage-server-$ARCH/app/denpa"
