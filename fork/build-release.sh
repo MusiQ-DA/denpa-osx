@@ -64,9 +64,13 @@ for ARCH in x64 arm64; do
   cp -R "$OUT/app" "$OUT/compile-$ARCH"
   # 本家の .github/compile.sh と同じ2手順。compile.sh の sed は GNU sed 前提で
   # macOS の BSD sed では動かないので、ここでは perl で同じ書き換えをする
+  # dir の書き換えは import 不要の自己完結な式にする。本家 v2.90.3 で
+  # adapter-bun の生成コードが変わり (dir = import.meta.dir)、dirname の
+  # import が無くなったため、dirname を注入する旧式の書き換えでは
+  # 未束縛参照になり起動時に ReferenceError で即死する (v2.90.3-osx.1 の欠陥)
   (cd "$OUT/compile-$ARCH" \
-    && perl -pi -e 's|^export const dir = .*|export const dir = dirname(process.execPath) + "/build";|' build/adapter-bun.js \
-    && grep -qF 'dirname(process.execPath)' build/adapter-bun.js \
+    && perl -pi -e 's|^export const dir = .*|export const dir = process.execPath.slice(0, process.execPath.lastIndexOf("/")) + "/build";|' build/adapter-bun.js \
+    && grep -qF 'process.execPath.slice' build/adapter-bun.js \
     && "$BUN" build --compile --trim "--target=bun-darwin-$ARCH" --outfile denpa ./server.js)
 
   # bundle check: if the dirname import for adapter-bun is dropped from
