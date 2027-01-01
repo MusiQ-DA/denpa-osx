@@ -7,16 +7,32 @@ index 9a10d7f..36d905b 100644
      端末の localStorage に新しいほうから 40 件まで覚え、サーバには送りません。同じ判断が続く間 (サーバのエンコードが追いつかない間など) は 1 分に 1 件です
    - チューナー: チューナーごとの使っている用途・受信の状態・C/N・強度と、エージェントが知らせた機材の異常 (新しいほうから 20 件)。
 -    ドロップと連続性の誤りは入りません。録画のドロップは番組の詳細に出て、チャンネルの受信品質は「測定」で測れます
-+    ドロップと連続性の誤りは録画中に数えて録画の行に残します (本家の `drop_places`。フォークの後追い検査でも集計を数えられます。`server/ts-drops.ts`)。
++    ドロップと連続性の誤りは録画中に数えて録画の行に残します (本家の `drop_places` とフォークの集計 `drop_stats`。`server/ts-drops.ts`)。
 +    Issue の欄に入れるのは録画の分だけで、ライブの受信は数えていません。録画のドロップは番組の詳細にも出て、チャンネルの受信品質は「測定」で測れます
  - 伏せるのは B-CAS カードの番号・アクセストークン・パスワードや秘密の値 (OIDC のクライアントシークレットなど)・Webhook の URL・緊急地震速報を受ける URL の秘密 (`/api/eew/` のあと)・Cookie と Authorization・
    IP アドレス・ホスト名・メールアドレス・ホームフォルダのユーザー名です。`[カード番号]` `[IP]` `[ホスト名]` のように、何を伏せたかは残します
  - 番組名・局名・ファイル名は伏せません (どこで起きたかを確かめるのに要ります)
 diff --git a/src/lib/server/recorder.ts b/src/lib/server/recorder.ts
-index 32051b1..6f97cb2 100644
+index b801fd5..f99ae33 100644
 --- a/src/lib/server/recorder.ts
 +++ b/src/lib/server/recorder.ts
-@@ -165,6 +165,8 @@ function createRecording(reservation: Reservation): Recording {
+@@ -13,6 +13,7 @@ import { TsHead } from "#lib/ts/ts-head.js";
+ import { time as clockOf } from "../format";
+ import {
+   isSatellite,
++  type DropStats,
+   type Recording,
+   type Reservation,
+   type Transport,
+@@ -67,6 +68,7 @@ import {
+ import { placeFile } from "./storage-copy";
+ import { chunks } from "./stream";
+ import { parseTitle } from "./title";
++import { addDropStats, TsDropTracker } from "./ts-drops";
+ import {
+   expectTransport,
+   openChannel,
+@@ -183,6 +185,8 @@ export function createRecording(reservation: Reservation): Recording {
         */
        record_from: reservation.record_from,
        record_to: reservation.record_to,
@@ -25,6 +41,71 @@ index 32051b1..6f97cb2 100644
        audio_type: program?.audio_type ?? null,
        // 番組表の行は 24 時間で消える。録り直しのときにも要るので写しておく
        genre_detail: program?.genre_detail ?? null,
+@@ -797,6 +801,13 @@ async function pump(
+       ? new TsHead()
+       : null;
+   const drops = dropCounter(recording, service.transport, path);
++  /*
++   * **書く TS のドロップの集計も数える** (フォークの独自拡張。`ts-drops.ts`)。
++   * 本家のか所 (`drop_places`) とは別に、回数と推定ロスト数を録り終えたときに
++   * 録画の行 (`drop_stats`) へ書く。TLV の録画は TS ではないので数えない
++   */
++  const dropStats =
++    service.transport === "ts" ? new TsDropTracker() : null;
+   /** 録画を止めた時刻。止めてから `finally` に着くまで、取り直しの待ちで遅れることがある */
+   let stoppedAt: number | null = null;
+   controller.signal.addEventListener(
+@@ -1066,6 +1077,7 @@ async function pump(
+             if (!sink.write(out))
+               await once(sink, "drain", { signal: controller.signal });
+             drops?.drained(Date.now());
++            dropStats?.feed(out);
+             if (measure !== null) {
+               measure.feed(out);
+               if (measure.head !== null) {
+@@ -1163,16 +1175,39 @@ async function pump(
+     return;
+   }
+ 
+-  finish(recording.id, size);
++  finish(recording.id, size, dropStats?.result() ?? null);
+ }
+ 
+ /** 録画完了。エンコードするならキューに積み、しないならそのまま保存先に置く */
+-function finish(recordingId: number, size: number): void {
++function finish(
++  recordingId: number,
++  size: number,
++  stats: DropStats | null = null,
++): void {
+   const at = now();
++  /*
++   * ドロップの集計は録り終えたときに確定させる (フォークの独自拡張)。
++   * 再開をまたいだ録画は、前に書いた数へこの区間の分を足す
++   */
++  let dropStats = stats;
++  if (stats !== null) {
++    const before = orm()
++      .select({ drop_stats: recordings.drop_stats })
++      .from(recordings)
++      .where(eq(recordings.id, recordingId))
++      .get();
++    if (before?.drop_stats != null)
++      dropStats = addDropStats(before.drop_stats, stats);
++  }
+   // 録り終えた時刻が入った時点で「録画済み」になる (recordings.state は生成列)
+   orm()
+     .update(recordings)
+-    .set({ finished_at: at, ts_size: size, updated_at: at })
++    .set({
++      finished_at: at,
++      ts_size: size,
++      updated_at: at,
++      ...(dropStats === null ? {} : { drop_stats: dropStats }),
++    })
+     .where(eq(recordings.id, recordingId))
+     .run();
+   // 字幕のインデックスは、エンコードを待ち行列に入れ終えたころに読み始める (`caption-index.ts`)
 diff --git a/src/lib/server/ts-drop-check.ts b/src/lib/server/ts-drop-check.ts
 new file mode 100644
 index 0000000..3c16b3d
