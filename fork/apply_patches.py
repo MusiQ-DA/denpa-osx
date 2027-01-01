@@ -49,11 +49,11 @@ def patch_tree(root: pathlib.Path) -> None:
     assert "\nREPO=danything/denpa\n" in s, "REPO anchor"
     s = s.replace("\nREPO=danything/denpa\n",
                   f"\n# フォークの変更: 取得先はこのフォーク (Intel Mac 用の tarball をここで配る)\nREPO={FORK_REPO}\n", 1)
-    old_gate = """  # エージェントとトレイは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
+    old_gate = """  # エージェントは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
   mac_ver=$(sw_vers -productVersion)
   [ "${mac_ver%%.*}" -ge 14 ] 2>/dev/null || die "macOS 14 (Sonoma) 以降が要ります (この Mac は $mac_ver)\""""
     assert old_gate in s, "gate anchor"
-    new_gate = """  # エージェントとトレイは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
+    new_gate = """  # エージェントは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
   # フォークの変更: エージェントとトレイは .NET 9 で組み直して最低 macOS が 12 なので、門は bun / ffmpeg に合わせて 13 (Ventura) まで下げる
   mac_ver=$(sw_vers -productVersion)
   [ "${mac_ver%%.*}" -ge 13 ] 2>/dev/null || die "macOS 13 (Ventura) 以降が要ります (この Mac は $mac_ver)\""""

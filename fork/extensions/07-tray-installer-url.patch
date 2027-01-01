@@ -1,5 +1,5 @@
 diff --git a/tray/Denpa.Tray.Tests/HealthTests.cs b/tray/Denpa.Tray.Tests/HealthTests.cs
-index 8b0efcf..859501b 100644
+index 6362040..c968214 100644
 --- a/tray/Denpa.Tray.Tests/HealthTests.cs
 +++ b/tray/Denpa.Tray.Tests/HealthTests.cs
 @@ -84,9 +84,9 @@ public class HealthTests
@@ -15,45 +15,59 @@ index 8b0efcf..859501b 100644
  
      [TestMethod]
 diff --git a/tray/Denpa.Tray/Health.cs b/tray/Denpa.Tray/Health.cs
-index c35ac4c..85612b8 100644
+index 5135e1c..f24388f 100644
 --- a/tray/Denpa.Tray/Health.cs
 +++ b/tray/Denpa.Tray/Health.cs
-@@ -84,11 +84,12 @@ public static class Installer
+@@ -96,8 +96,9 @@ public static class Installer
      /// <summary>
      /// 更新に流す PowerShell。**入れたときと同じ install.ps1 の 1 行** (docs/install-windows.md)。ブラウザは開かない。
      /// 窓は開いたままにして、録画を待っている間の表示と結果を見せる。失敗したら Enter を押すまで閉じない
 +    /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx) にそろえる。本家のままだと、フォークの通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
      /// </summary>
-     public const string Script =
+-    public const string Script = Before + " -NoOpen" + After + "更新" + End;
++    public const string Script = UpdateBefore + " -NoOpen" + After + "更新" + End;
+ 
+     /// <summary>「終了…」で流す PowerShell。録画の終わりを待ってから止め、このアプリも終える</summary>
+     public const string StopScript = Before + " -Stop" + After + "終了" + End;
+@@ -106,6 +107,11 @@ public static class Installer
          "$ErrorActionPreference = 'Stop'\n" +
          "try {\n" +
--        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/danything/denpa/main/install.ps1))) -NoOpen\n" +
-+        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh))) -NoOpen\n" +
-         "} catch {\n" +
+         "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/danything/denpa/main/install.ps1)))";
++    // フォークの変更: 更新だけは取得先をこのフォークにする (「終了…」の StopScript は本家の install.ps1 のまま)
++    const string UpdateBefore =
++        "$ErrorActionPreference = 'Stop'\n" +
++        "try {\n" +
++        "    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh)))";
+     const string After =
+         "\n} catch {\n" +
          "    Write-Host $_ -ForegroundColor Red\n" +
-         "    Read-Host '更新できませんでした。Enter で閉じます'\n" +
 diff --git a/tray/mac/Sources/DenpaTrayCore/Health.swift b/tray/mac/Sources/DenpaTrayCore/Health.swift
-index 245400a..5e2d354 100644
+index 42f7059..31954ef 100644
 --- a/tray/mac/Sources/DenpaTrayCore/Health.swift
 +++ b/tray/mac/Sources/DenpaTrayCore/Health.swift
-@@ -70,13 +70,14 @@ public enum Installer {
+@@ -90,8 +90,9 @@ public enum Installer {
      /// 更新に流すシェルスクリプト (Terminal で開く .command)。入れたときと同じ install.sh の 1 行 (docs/install-mac.md)。
      /// sudo のパスワードを聞き、録画を待つ間の表示と結果を Terminal に出す。ブラウザは開かない。
      /// 読み込まれたら自分を消す。失敗したら Enter を押すまで閉じない
 +    /// フォークの変更: 取得先はこのフォーク (MusiQ-DA/denpa-osx)。本家のままだと、フォークの更新通知から更新すると本家版に入れ替わって独自拡張が抜けてしまう
-     public static let command = """
-         #!/bin/bash
-         # denpa-tray が書いた (denpa を更新するために Terminal で開く)
-         rm -f "$0"
-         # install.sh を取得できなかったときも、失敗にする (sudo bash は空の入力を成功で終える)
-         set -o pipefail
--        curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s -- --no-open || {
-+        curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s -- --no-open || {
+     public static let command = script("""
+-        \(run) --no-open || {
++        \(updateRun) --no-open || {
            echo
            read -r -p '更新できませんでした。Enter で閉じます'
          }
+@@ -114,6 +115,9 @@ public enum Installer {
+ 
+     private static let run = "curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash -s --"
+ 
++    // フォークの変更: 更新だけは取得先をこのフォークにする (アンインストールと終了は本家の install.sh のまま)
++    private static let updateRun = "curl -fsSL https://raw.githubusercontent.com/MusiQ-DA/denpa-osx/osx/install.sh | sudo bash -s --"
++
+     private static func script(_ body: String) -> String {
+         """
+         #!/bin/bash
 diff --git a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
-index 1397e8d..8de7699 100644
+index df8b7b6..39073c0 100644
 --- a/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
 +++ b/tray/mac/Tests/DenpaTrayCoreTests/HealthTests.swift
 @@ -71,7 +71,7 @@ final class HealthTests: XCTestCase {
