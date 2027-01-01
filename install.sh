@@ -6,6 +6,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/danything/denpa/main/install.sh | sudo bash   Mac (管理者で)
 #   … | bash -s -- --no-open      ブラウザを開かない
 #   … | bash -s -- --uninstall    止めて外す (録画・DB・設定は残す)
+#   … | bash -s -- --stop         Mac だけ: 止める (「アプリケーション」の「denpa」か再起動でまた始まる)
 #   … | bash -s -- --agent-only   Mac だけ: エージェントだけ (denpa 本体は別の機械で動かす)
 #
 # Windows は install.ps1 (同じ作りを PowerShell で。docs/install-windows.md)
@@ -34,10 +35,11 @@
 #                                                     本体を起こす denpa.sh。root だけが読み書きできる)
 #                /Library/LaunchDaemons/io.github.danything.{denpa,denpa-agent}.plist  起動したら起こし、落ちたら起こし直す
 #                /Library/LaunchAgents/io.github.danything.denpa-tray.plist          メニューバーのアプリ (bin/denpa-tray) をログインしたら起こす
+#                /Applications/denpa.app              アプリの一覧から開くと、止めた denpa を起動し、アイコンを出し直して、ブラウザで開く
 #                /Library/Logs/denpa/{denpa,denpa-agent}.log                          ログ
 #                ~/denpa/config (DENPA_HOME)          エージェントの tuners.json・channels.json・tls/ (tls/pair-token は組むときの合言葉)
 #                ~/Movies/denpa/{recorded,library}    元の TS と出来上がった録画。出来上がった録画は設定の「録画」の「保存先」で外付けのディスクに変えられる
-#   (Mac の ~ は sudo を流した人のホーム)
+#   (Mac の ~ は初めに sudo で入れた人のホーム)
 #
 # 前のバージョン (Mac で本体を Docker で、エージェントを LaunchAgent で動かしていた) からは、DB を写して移る (mac_move_from_docker)。
 #
@@ -58,13 +60,14 @@ DENPA_DIR="${DENPA_HOME:-$HOME/denpa}"
 # Mac では、前のバージョン (本体を Docker で動かしていた) が残っている目印にもなる
 MARK="# install.sh が置いた (版"
 
-open_browser=yes uninstall=no agent_only=no
+open_browser=yes uninstall=no stop=no agent_only=no
 for arg in "$@"; do
   case "$arg" in
     --no-open) open_browser=no ;;
     --uninstall) uninstall=yes ;;
+    --stop) stop=yes ;;
     --agent-only) agent_only=yes ;;
-    *) echo "知らない引数: $arg (--no-open / --uninstall / --agent-only)" >&2; exit 2 ;;
+    *) echo "知らない引数: $arg (--no-open / --uninstall / --stop / --agent-only)" >&2; exit 2 ;;
   esac
 done
 
@@ -336,6 +339,7 @@ wait_and_open() {
 # Linux: compose.prod.yml をそのまま置いて起こす
 # ---------------------------------------------------------------------------
 linux_main() {
+  [ "$stop" = no ] || die "--stop は Mac だけです (Linux は cd $DENPA_DIR && docker compose stop)"
   if [ "$uninstall" = yes ]; then
     if stop_denpa; then say "止めました。"; fi
     say "残してあるもの (要らなければ手で消してください):"
@@ -371,6 +375,8 @@ SERVER_PLIST="/Library/LaunchDaemons/$SERVER_LABEL.plist"
 # メニューバーのアプリ (tray/mac)。エージェントと同じ tar.gz に入っていて、ログインしたら /Library/LaunchAgents から起きる
 TRAY_LABEL=io.github.danything.denpa-tray
 TRAY_PLIST="/Library/LaunchAgents/$TRAY_LABEL.plist"
+# アプリの一覧に出す denpa.app (tray/mac の denpa-open)。同じ tar.gz に入っている
+APP=/Applications/denpa.app
 LOGS=/Library/Logs/denpa
 PORT=25252
 
@@ -390,7 +396,7 @@ check() {
   [ "$(shasum -a 256 "$1" | awk '{print $1}')" = "$2" ] || die "$1 のハッシュが合いません (ダウンロード中に壊れた可能性があります。もう一度流してください)"
 }
 
-# sudo を流した人として (Docker と、その人のフォルダを作るとき)。PATH はそのまま渡す (OrbStack の docker は ~/.orbstack/bin にもある)
+# sudo を流した人として (Docker を使うとき)。PATH はそのまま渡す (OrbStack の docker は ~/.orbstack/bin にもある)
 as_user() { sudo -u "$USER_NAME" -H env PATH="$PATH" "$@"; }
 
 # sh の一重引用符で囲む (denpa.sh に置き場を書くため。"Application Support" に空白がある)
@@ -467,15 +473,24 @@ mac_stop_tray() {
   pkill -f "$PREFIX/bin/denpa-tray" 2>/dev/null || true
 }
 
+# アプリの一覧の denpa.app を消す。macOS の「アプリの管理」の保護は root でも消させないことがあるので、消せなくても先へ進む
+mac_remove_app() {
+  rm -rf "$APP" 2>/dev/null && return 0
+  say "$APP を消せませんでした。Finder でゴミ箱に入れてください (入れ直すときは、そのあとでもう一度流すと新しいものを置きます)"
+  return 1
+}
+
 # メニューバーのアプリ (denpa-tray)。**ログインしたら起きる**ように /Library/LaunchAgents に載せる (誰がログインしても出る)。
 # 出すのは本体の様子と新しいバージョンで、更新はメニューから人が選んだときにこの install.sh を Terminal で流す (docs/install-mac.md)。
 # --agent-only では引数 --agent-only とエージェントの TUNERS_FILE を渡す。出すのはエージェントが応答するかと、
 # 登録用の URL と QR (メニューから人が選んだときに sudo denpa-agent --pair を Terminal で流す)。
-# KeepAlive は付けない (メニューの「終了」で終えたら、次のログインまで出さない)。
+# KeepAlive は付けない (落ちたら、次のログインか denpa.app を開いたときに起きる)。
 # sudo を流した人がログインしていれば (gui のドメインがあれば) ここで起こす。無ければ次のログインを待つ。
 # tar.gz に入っていなければ (手元で組んだ DENPA_AGENT_TARBALL など) 載せず、前に載せたものも消す
 # (残すと、ログインのたびに launchd が無い実行ファイルを起こそうとする)
 mac_register_tray() {
+  # 前のバージョンの tar.gz には無い (前に置いたものは消す)
+  if mac_remove_app && [ -d "$PREFIX/bin/denpa.app" ]; then mv "$PREFIX/bin/denpa.app" "$APP"; fi
   if [ ! -x "$PREFIX/bin/denpa-tray" ]; then
     rm -f "$TRAY_PLIST"
     return 0
@@ -582,7 +597,7 @@ EOF
 # 合言葉 (TUNER_AGENT_URL の #pair=) が入るので、denpa.sh は root だけが読める $DATA に置く
 # (/Library/LaunchDaemons の plist はだれでも読める)。
 #
-# **Umask 002 で動かす。** 録画は sudo を流した人の ~/Movies/denpa に置く。macOS では新しいファイルが
+# **Umask 002 で動かす。** 録画は初めに入れた人の ~/Movies/denpa に置く。macOS では新しいファイルが
 # 置いたフォルダのグループ (staff) を継ぐので、root が書いた録画もその人が Finder から消したり動かしたりできる
 # (~/Movies はその人しか開けないので、ほかの人からは見えない)
 mac_register_server() {
@@ -706,17 +721,52 @@ mac_payload() {
   xattr -dr com.apple.quarantine new 2>/dev/null || true
 }
 
+# 前に入れたときの置き場。エージェントの plist の環境変数 $1 から末尾の $2 を除いて返す。まだ入れていない・もう無いなら $3
+mac_installed_dir() {
+  local value=""
+  if [ -f "$AGENT_PLIST" ]; then value=$(/usr/libexec/PlistBuddy -c "Print :EnvironmentVariables:$1" "$AGENT_PLIST" 2>/dev/null) || value=""; fi
+  case "$value" in /*"$2") value=${value%"$2"} ;; *) value="" ;; esac
+  if [ -n "$value" ] && [ ! -d "$value" ]; then
+    say "前の置き場 $value が見つからないので、$3 を使います" >&2
+    value=""
+  fi
+  printf '%s' "${value:-$3}"
+}
+
+# フォルダを、入れる先のフォルダと同じ人のものとして作る (別の人のホームには、sudo を流した人では作れない)
+mac_own_dir() {
+  local parent
+  if [ -d "$1" ]; then return 0; fi
+  parent=$(dirname "$1")
+  mac_own_dir "$parent"
+  mkdir "$1"
+  chown -h "$(stat -f %u:%g "$parent")" "$1"
+}
+
 mac_main() {
   [ "$(id -u)" = 0 ] || die "Mac は管理者で流してください: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sudo bash (denpa とエージェントを、ログインしなくても動く LaunchDaemon に載せるためです)"
-  # sudo を流した人。録画とエージェントの設定はその人のホームに置く
+  # sudo を流した人。初めて入れるときは、録画とエージェントの設定をその人のホームに置く
   USER_NAME=${SUDO_USER:-}
   if [ -z "$USER_NAME" ] || [ "$USER_NAME" = root ]; then USER_NAME=$(stat -f %Su /dev/console); fi
   if [ -z "$USER_NAME" ] || [ "$USER_NAME" = root ]; then die "誰のホームに置くか分かりません。ログインしているユーザーから sudo で流してください"; fi
   USER_ID=$(id -u "$USER_NAME")
   USER_HOME=$(dscl . -read "/Users/$USER_NAME" NFSHomeDirectory | awk '{print $2}')
   [ -d "$USER_HOME" ] || die "$USER_NAME のホームが見つかりません"
-  DENPA_DIR="${DENPA_HOME:-$USER_HOME/denpa}"
-  MEDIA="$USER_HOME/Movies/denpa"
+  # 前に入れたのが別のユーザーなら、そのときの置き場を使う (この人のホームに置き直すと、設定と録画が見つからなくなる)
+  DENPA_DIR="${DENPA_HOME:-$(mac_installed_dir TUNERS_FILE /config/tuners.json "$USER_HOME/denpa")}"
+  MEDIA=$(mac_installed_dir RAW_DIR /recorded "$USER_HOME/Movies/denpa")
+
+  if [ "$stop" = yes ]; then
+    [ -f "$AGENT_PLIST" ] || die "denpa が入っていません"
+    # plist は残すので、再起動すれば launchd がまた起こす。
+    # エージェントを待つ間に denpa.app が本体を起こしていることがあるので、本体は最後にもう一度見る
+    mac_stop "system/$SERVER_LABEL"
+    mac_stop "system/$LABEL"
+    mac_stop "system/$SERVER_LABEL"
+    mac_stop_tray
+    say "止めました。始めるときは、「アプリケーション」の「denpa」を開いてください。Mac を再起動したときも始まります"
+    return 0
+  fi
 
   if [ "$uninstall" = yes ]; then
     # **録画中なら終わるまで待つ** (本体・エージェントは ExitTimeOut、前のバージョンのコンテナは stop_grace_period)
@@ -730,6 +780,7 @@ mac_main() {
     mac_remove_launch_agent
     mac_stop_tray
     rm -f "$SERVER_PLIST" "$AGENT_PLIST" "$TRAY_PLIST" "$DATA/denpa.sh" "$DATA/wake-at"
+    mac_remove_app || true
     for part in bin px4-userland siano-userland server run; do rm -rf "${PREFIX:?}/$part"; done
     say "外しました。残してあるもの (要らなければ手で消してください):"
     say "  DB と denpa.env $DATA / エージェントの設定 $DENPA_DIR / 録画 $MEDIA / ログ $LOGS"
@@ -742,7 +793,7 @@ mac_main() {
     x86_64) if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then MAC_ARCH=arm64; else MAC_ARCH=x64; fi ;;
     *) die "対応しているのは Apple Silicon (arm64) と Intel (x86_64) の Mac です (この Mac は $(uname -m))" ;;
   esac
-  # エージェントとトレイは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
+  # エージェントは .NET 11 の Native AOT で、既定の最低バージョンが macOS 14 (bun と同梱の ffmpeg は 13 から動く)
   # フォークの変更: エージェントとトレイは .NET 9 で組み直して最低 macOS が 12 なので、門は bun / ffmpeg に合わせて 13 (Ventura) まで下げる
   mac_ver=$(sw_vers -productVersion)
   [ "${mac_ver%%.*}" -ge 13 ] 2>/dev/null || die "macOS 13 (Ventura) 以降が要ります (この Mac は $mac_ver)"
@@ -781,8 +832,7 @@ mac_main() {
   # 前のバージョンが置いていた siano-userland・px4-userland と px4d のソケットの置き場 (run/)。
   # いまは Siano と IT930x の機材をエージェントが USB で直に動かすので要らない
   rm -rf "${PREFIX:?}/siano-userland" "${PREFIX:?}/px4-userland" "${PREFIX:?}/run"
-  # その人のフォルダは、その人のものとして作る
-  as_user mkdir -p "$DENPA_DIR/config" "$MEDIA/recorded" "$MEDIA/library"
+  for dir in "$DENPA_DIR/config" "$MEDIA/recorded" "$MEDIA/library"; do mac_own_dir "$dir"; done
 
   # エージェントを起こす前に置いておく (無ければエージェントが自分で作り、そちらと食い違わないように)
   mac_pair_token
