@@ -1,0 +1,503 @@
+diff --git a/src/lib/server/encoder.ts b/src/lib/server/encoder.ts
+index 9f53e36..61a7879 100644
+--- a/src/lib/server/encoder.ts
++++ b/src/lib/server/encoder.ts
+@@ -166,6 +166,7 @@ import { stallReason, stallWatch } from "./stall";
+ import { ensureDir, reachable, StorageUnreachable } from "./storage";
+ import { chunks, lines, lowerPriority, run, sideOutput } from "./stream";
+ import { displayTitle } from "./title";
++import { scanTimelineHoles } from "./ts-holes";
+ import { probeSize, tsProbe } from "./ts-probe";
+ import { HLG_PARAMS, HLG_TO_SDR, UHD_HEIGHT } from "./uhd";
+ import { saveVideoLoss } from "./video-loss";
+@@ -508,6 +509,19 @@ interface EncodeOptions {
+    * 測れなければ入力の読み位置に落ちるだけで、エンコードしたものには影響しない
+    */
+   probed?: { duration: number; fps: number };
++  /**
++   * **PTS の大きな穴 (パケット欠落) を詰めずにエンコードする** (フォークの独自拡張23。`ts-holes.scanTimelineHoles` が
++   * 穴を見つけた録画だけ)。ffmpeg は時刻の飛びを詰めるのが既定なので、穴のある録画では出来上がりの物差しが
++   * 元の TS と食い違う。途中から現れる音声 (`late-audio`) は元の PTS の物差しで足されるため、穴より後ろで
++   * 映像と音声が穴の長さだけずれる (2027-01-01 の録画 6 で約 1756 秒)。穴のある録画だけ `-copyts` で
++   * 時刻をそのまま読み、`-output_ts_offset` で先頭のぶんを戻して 0 から始める (`buildArgs`)
++   */
++  preserveTimeline?: boolean;
++  /**
++   * 録画の先頭の PTS (秒。`cm.probeVideo` の `formatStart`)。`preserveTimeline` のとき、
++   * `-output_ts_offset` で戻す量の材料 (先頭 + 先頭から捨てる長さを引く)
++   */
++  formatStart?: number;
+   /**
+    * 4K の局の録画か (`.mmts` を詰め替えた MP4 か、TS で送る 4K の局の TS が入力。`encodeInput`)。インタレ解除と引き伸ばしをせず、
+    * AV1 と `HwWay.uhd` の H.265 は HLG のまま、ほかは 1080p の SDR に直す (`videoArgs`)
+@@ -616,9 +630,21 @@ export function buildArgs(
+    *
+    * 字幕は同じ入力から写すので、映像と同じだけ詰まる。
+    */
+-  args.push(
+-    ...inputArgs(inputSkip(seek, options.videoStart), options.probeLead ?? 0),
+-  );
++  const skip = inputSkip(seek, options.videoStart);
++  /*
++   * **PTS の穴を保つ録画は、時刻をそのまま読む** (`-copyts`。フォークの独自拡張23)。
++   * 既定では ffmpeg が時刻の飛びを詰めてしまうので、穴は出来上がりから消え、
++   * 元の PTS の物差しで足される途中からの音声 (`late-audio`) と穴の後ろでずれる。
++   * 先頭の PTS と捨てた先頭のぶんは `-output_ts_offset` で戻し、出来上がりは
++   * 従来どおり 0 から始める (物差しを戻す量は出力のところで足す)
++   */
++  const preserve =
++    options.preserveTimeline === true &&
++    options.formatStart !== undefined &&
++    Number.isFinite(options.formatStart);
++  const tsOffset = preserve ? -(options.formatStart! + skip) : 0;
++  if (preserve) args.push("-copyts");
++  args.push(...inputArgs(skip, options.probeLead ?? 0));
+   args.push(...recordingInput(input));
+   /*
+    * チャプター (CM の位置) はここでは入れない。境目はエンコードし終えてから決まるので、どのコーデックも
+@@ -730,10 +756,18 @@ export function buildArgs(
+    * ffmpeg は拡張子から入れ物を決めるので、付けないと
+    * 「Unable to choose an output format」で始まる前に落ちる
+    */
++  // 時刻を保つ録画は、先頭のぶんを戻して 0 から始める (入力の `-copyts` と対)
++  if (preserve) args.push("-output_ts_offset", tsOffset.toFixed(6));
+   args.push("-f", "matroska");
+   args.push(output);
+-  // CM 検出の出力はエンコードする出力のあと。`-map` は出力ごとなので、エンコードするほうの指定は効かない
+-  if (options.analysis !== undefined) args.push(...options.analysis);
++  // CM 検出の出力はエンコードする出力のあと。`-map` は出力ごとなので、エンコードするほうの指定は効かない。
++  // 時刻を保つ録画では、検出の材料も同じだけ戻して物差しをそろえる
++  if (options.analysis !== undefined)
++    args.push(
++      ...(preserve
++        ? ["-output_ts_offset", tsOffset.toFixed(6), ...options.analysis]
++        : options.analysis),
++    );
+ 
+   return args;
+ }
+@@ -2197,6 +2231,43 @@ async function runJob(jobId: number, start: Placed | null): Promise<void> {
+ 
+   encodeOptions.probed = { duration: measured.duration, fps: measured.fps };
+   encodeOptions.height = measured.height;
++  /*
++   * **PTS の大きな穴 (パケット欠落) がある録画は、タイムラインを保ってエンコードする** (フォークの独自拡張23)。
++   * ffmpeg は時刻の飛びを詰めるのが既定で、穴のある録画では出来上がりの物差しが元の TS と食い違う。
++   * 途中から現れる音声は元の PTS の物差しで足される (`late-audio`) ため、穴より後ろで映像と
++   * 音声が穴の長さだけずれた (2027-01-01 の録画 6)。穴を読んで、あれば `buildArgs` が
++   * `-copyts` + `-output_ts_offset` で物差しをそろえる。巻き戻しのある TS は、時刻を保つと
++   * 単調でない時刻が入れ物に入るので対象にしない。読めなければ従来どおりエンコードする
++   */
++  if (!tlv) {
++    const holes = await scanTimelineHoles(sourceTs, signal).catch(
++      (error: unknown) => {
++        console.error(
++          `[encode] 録画の PTS の穴を読めませんでした。時刻を保たずにエンコードします (録画 ${recording.id}): ${error}`,
++        );
++        return null;
++      },
++    );
++    if (canceled.has(jobId)) return finishCanceled(jobId, decoded);
++    if (holes !== null && holes.holes.length > 0 && !holes.rewind) {
++      encodeOptions.preserveTimeline = true;
++      encodeOptions.formatStart = measured.formatStart;
++      console.warn(
++        `[encode] PTS の穴 (${holes.holes
++          .map(
++            (hole) =>
++              `${hole.at.toFixed(1)} 秒の所に ${hole.seconds.toFixed(1)} 秒`,
++          )
++          .join(
++            "、",
++          )}) があるため、タイムラインを保ってエンコードします (録画 ${recording.id})`,
++      );
++    } else if (holes !== null && holes.rewind && holes.holes.length > 0) {
++      console.warn(
++        `[encode] PTS の穴と巻き戻しがあるため、タイムラインを保たずにエンコードします (録画 ${recording.id})`,
++      );
++    }
++  }
+   const liveAudio = await probeLiveAudio(
+     sourceTs,
+     encodeOptions.probeLead ?? 0,
+diff --git a/src/lib/server/encoder.test.ts b/src/lib/server/encoder.test.ts
+index 45982e4..f22de56 100644
+--- a/src/lib/server/encoder.test.ts
++++ b/src/lib/server/encoder.test.ts
+@@ -104,6 +104,53 @@ describe("録画エンコードの引数", () => {
+  * 入れていなかった頃は、プレイヤーの切り替えに「Audio 1」「Audio 2」しか
+  * 出なかった。二か国語や解説放送でどちらがどちらか分からない。
+  */
++describe("PTS の穴を保つエンコード (拡張23)", () => {
++  test("穴のある録画は -copyts で読み、先頭のぶんを -output_ts_offset で戻す", () => {
++    const args = buildArgs("/in.m2ts", "/out.mkv", 1, 1.5, "av1", {
++      videoStart: 0.93,
++      preserveTimeline: true,
++      formatStart: 1.412033,
++    });
++    // -copyts は入力より前、戻す量は先頭の PTS + 捨てた先頭 (seek + videoStart)
++    expect(args.indexOf("-copyts")).toBeGreaterThanOrEqual(0);
++    expect(args.indexOf("-copyts")).toBeLessThan(args.indexOf("-i"));
++    expect(argValue(args, "-output_ts_offset")).toBe("-3.842033");
++    expect(args.indexOf("-output_ts_offset")).toBeLessThan(
++      args.indexOf("/out.mkv"),
++    );
++  });
++
++  test("CM 検出の出力も同じだけ戻す", () => {
++    const analysis = ["-map", "0:v", "-f", "rawvideo", "pipe:1"];
++    const args = buildArgs("/in.m2ts", "/out.mkv", 1, null, "av1", {
++      preserveTimeline: true,
++      formatStart: 1.412033,
++      analysis,
++    });
++    const offsets = args.filter((arg) => arg === "-output_ts_offset");
++    expect(offsets.length).toBe(2);
++    expect(args.indexOf("-output_ts_offset", args.indexOf("/out.mkv"))).toBe(
++      args.indexOf("/out.mkv") + 1,
++    );
++  });
++
++  test("先頭の PTS が分からなければ、時刻を保たない (従来どおり)", () => {
++    const args = buildArgs("/in.m2ts", "/out.mkv", 1, null, "av1", {
++      preserveTimeline: true,
++    });
++    expect(args).not.toContain("-copyts");
++    expect(args).not.toContain("-output_ts_offset");
++  });
++
++  test("指定が無ければ従来の引数のまま", () => {
++    const args = buildArgs("/in.m2ts", "/out.mkv", 1, null, "av1", {
++      formatStart: 1.412033,
++    });
++    expect(args).not.toContain("-copyts");
++    expect(args).not.toContain("-output_ts_offset");
++  });
++});
++
+ describe("トラックの名前", () => {
+   const title = (args: string[], key: string) => argValue(args, key);
+ 
+diff --git a/src/lib/server/ts-holes.ts b/src/lib/server/ts-holes.ts
+new file mode 100644
+index 0000000..357f937
+--- /dev/null
++++ b/src/lib/server/ts-holes.ts
+@@ -0,0 +1,162 @@
++/**
++ * **録画の TS にある PTS の大きな穴 (パケット欠落) を数える** (フォークの独自拡張23)。
++ *
++ * 録画の途中でパケットが丸ごと欠けると、映像・音声の PTS がそのぶん飛ぶ。
++ * エンコードする ffmpeg は時刻の飛びを「詰める」のが既定の動きなので、穴は出来上がりから消える。
++ * 本編のエンコードだけで完結するうちは映像も音声も同じだけ詰まるので破綻しないが、
++ * 途中から現れる音声 (`late-audio`) は元の PTS の物差しで足されるため、穴より後ろで
++ * 映像と音声が穴の長さだけずれる (2027-01-01 の録画 6。約 29 分の穴で約 1756 秒ずれた)。
++ *
++ * そこで、エンコードの前に TS を読んで大きな穴の有無を確かめる (`scanTimelineHoles`)。
++ * 穴のある録画だけ、エンコードの物差しを元の PTS にそろえる (`encoder.buildArgs` の
++ * `-copyts` + `-output_ts_offset`)。穴の無い録画は何も変えない。
++ *
++ * 巻き戻し (PTS が大きく戻る) のある TS は、時刻を保つと単調でない時刻が入れ物に
++ * 入ってしまうので、保持の対象にしない (`rewind`)。放送の時計は 33 ビットで
++ * 約 26.5 時間で 1 周するので、差は 1 周の範囲で読む。
++ */
++
++import { CLOCK, readStamp, WRAP } from "@danything/arib/pes";
++import {
++  findSync,
++  PACKET,
++  packetPid,
++  PID_PAT,
++  pmtStreams,
++  PmtTracker,
++  SYNC,
++  TABLE_PMT,
++} from "@danything/arib/psi";
++
++import { openRecording } from "./recording-io";
++
++/**
++ * **穴とみなす PTS の飛び (秒)。** 映像の PES は 1/30 秒ごと、音声の PES も
++ * 0.2 秒程度ごとにあるので、それより十分大きく取る。番組の継ぎ目の小さな
++ * 乱れ (1 秒未満) では発動させない
++ */
++export const HOLE_MIN_SECONDS = 2;
++
++/** 映像の stream_type (MPEG-2 / MPEG-4 / H.264 / H.265) */
++const VIDEO_TYPES = new Set([0x02, 0x10, 0x1b, 0x24]);
++/** 音声の stream_type (MPEG 音声 / AAC (ADTS・LATM) / AC-3) */
++const AUDIO_TYPES = new Set([0x03, 0x04, 0x0f, 0x11, 0x81]);
++
++/** 見つけた穴と巻き戻しの有無 */
++export interface TimelineHoles {
++  /** 穴の一覧。`at` は録画の先頭 (最初の PES の PTS) からの秒、`seconds` は飛んだ長さ */
++  holes: { at: number; seconds: number }[];
++  /** PTS が大きく戻る箇所があったか。あれば時刻の保持はしない */
++  rewind: boolean;
++}
++
++/** パケットの中身の先頭にある PES ヘッダの PTS。無ければ null (`late-audio.ts` の読みと同じ) */
++function pesPts(packet: Uint8Array): number | null {
++  const adaptation = (packet[3]! >> 4) & 0x03;
++  if (adaptation === 0 || adaptation === 2) return null;
++  const start = adaptation === 3 ? 5 + packet[4]! : 4;
++  if (start + 14 > PACKET) return null;
++  if (packet[start] !== 0 || packet[start + 1] !== 0 || packet[start + 2] !== 1)
++    return null;
++  // PTS_DTS_flags の上のビットが PTS
++  if ((packet[start + 7]! & 0x80) === 0) return null;
++  return readStamp(packet, start + 9);
++}
++
++/**
++ * **TS のパケットを順に受け取り、映像・音声の PTS の飛びを記録する。**
++ * 1 局に絞った TS を渡す (録画の TS は 1 局。PAT の最初の局を追う)
++ */
++export class TimelineHoleTracker {
++  private readonly pmt = new PmtTracker();
++  /** PMT に挙がった映像・音声の ES の PID */
++  private readonly media = new Set<number>();
++  /** PID ごとの直前の PTS (1 周をほどいた値) */
++  private readonly last = new Map<number, number>();
++  /** 最初に見た PTS (1 周をほどいた値)。穴の位置 (`at`) の起点 */
++  private first: number | null = null;
++  private readonly found: { at: number; seconds: number }[] = [];
++  private rewound = false;
++
++  /** パケットを 1 つ */
++  feed(packet: Uint8Array): void {
++    const pid = packetPid(packet);
++    if (pid === PID_PAT || pid === this.pmt.pid) {
++      for (const section of this.pmt.feed(packet, pid))
++        if (section[0] === TABLE_PMT)
++          for (const [type, esPid] of pmtStreams(section))
++            if (VIDEO_TYPES.has(type) || AUDIO_TYPES.has(type))
++              this.media.add(esPid);
++      return;
++    }
++    if (!this.media.has(pid)) return;
++    // PES の先頭 (payload_unit_start_indicator) だけを見る
++    if ((packet[1]! & 0x40) === 0) return;
++    const pts = pesPts(packet);
++    if (pts === null) return;
++    const before = this.last.get(pid);
++    if (before === undefined) {
++      this.last.set(pid, pts);
++      if (this.first === null) this.first = pts;
++      return;
++    }
++    // 33 ビットの 1 周をまたいでも前後が分かるよう、差を半周の範囲に寄せる
++    let delta = (pts - before) % WRAP;
++    if (delta > WRAP / 2) delta -= WRAP;
++    if (delta < -WRAP / 2) delta += WRAP;
++    const now = before + delta;
++    this.last.set(pid, now);
++    const seconds = delta / CLOCK;
++    if (seconds > HOLE_MIN_SECONDS)
++      this.found.push({
++        at: (before - (this.first ?? before)) / CLOCK,
++        seconds,
++      });
++    else if (seconds < -HOLE_MIN_SECONDS) this.rewound = true;
++  }
++
++  result(): TimelineHoles {
++    return { holes: this.found, rewind: this.rewound };
++  }
++}
++
++/** 1 回に読む大きさ。188 の倍数で約 1 MB (`late-audio.scanAudioEs` と同じ) */
++const CHUNK = PACKET * 5577;
++
++/**
++ * **録画を読んで、映像・音声の PTS の大きな穴を返す。** 読めなければ例外にする
++ * (呼ぶ側が通常のエンコードに落とす)。映像も音声もデコードせず、パケットの
++ * 先頭だけを見るので、読む速さはディスクで決まる
++ */
++export async function scanTimelineHoles(
++  path: string,
++  signal?: AbortSignal,
++): Promise<TimelineHoles> {
++  const tracker = new TimelineHoleTracker();
++  const file = await openRecording(path);
++  try {
++    const buffer = Buffer.alloc(CHUNK);
++    let position = 0;
++    for (;;) {
++      if (signal?.aborted === true) return { holes: [], rewind: false };
++      const { bytesRead } = await file.read(buffer, 0, CHUNK, position);
++      if (bytesRead < PACKET) break;
++      let at = 0;
++      while (at + PACKET <= bytesRead) {
++        if (buffer[at] !== SYNC) {
++          const next = findSync(buffer, at, bytesRead);
++          if (next < 0) break;
++          at = next;
++          continue;
++        }
++        tracker.feed(buffer.subarray(at, at + PACKET));
++        at += PACKET;
++      }
++      // 同期を探せなかったときも、次のチャンクで探し直せるよう 1 パケット手前までは進める
++      position += Math.max(at, bytesRead - PACKET, 1);
++    }
++  } finally {
++    await file.close();
++  }
++  return tracker.result();
++}
+diff --git a/src/lib/server/ts-holes.test.ts b/src/lib/server/ts-holes.test.ts
+new file mode 100644
+index 0000000..4be826a
+--- /dev/null
++++ b/src/lib/server/ts-holes.test.ts
+@@ -0,0 +1,149 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++import { concatBytes } from "@danything/arib/bytes";
++import { PID_PAT } from "@danything/arib/psi";
++import { packetize, patSection, programMap } from "@danything/arib/synth";
++import {
++  AUDIO_TICKS,
++  FRAME_TICKS,
++  mpeg2Frame,
++  packetizePes,
++  pes,
++  silentAac,
++} from "@danything/arib/synth-av";
++
++import { scanTimelineHoles, TimelineHoleTracker } from "./ts-holes";
++
++const SERVICE = 1024;
++const PMT_PID = 0x1f0;
++const VIDEO_PID = 0x100;
++const AUDIO_PID = 0x110;
++/** 時刻の始まり (90kHz)。放送の PTS は 0 から始まらない */
++const BASE = 10 * 90_000;
++
++const dir = mkdtempSync(join(tmpdir(), "denpa-ts-holes-"));
++afterAll(() => rmSync(dir, { recursive: true, force: true }));
++
++/**
++ * **偽の TS。** 映像 (MPEG-2) と音声 (AAC) を `span` 秒の物差しで流し、
++ * `hole` の範囲 (秒) はパケットごと欠けたことにする (PTS は放送の時計のまま進む)。
++ * `audioHole` を別に渡すと、音声だけ違う範囲を欠けさせる
++ */
++function recording(
++  span: number,
++  hole?: { from: number; seconds: number },
++  audioHole?: { from: number; seconds: number },
++): Uint8Array {
++  const counters = new Map<number, number>();
++  const out: Uint8Array[] = [];
++  const put = (pid: number, data: Uint8Array) => {
++    const { packets, counter } = packetizePes(
++      pid,
++      data,
++      counters.get(pid) ?? 0,
++      null,
++    );
++    counters.set(pid, counter);
++    out.push(packets);
++  };
++  const inHole = (
++    range: { from: number; seconds: number } | undefined,
++    at: number,
++  ) =>
++    range !== undefined && at >= range.from && at < range.from + range.seconds;
++  const frames = Math.round((span * 90_000) / FRAME_TICKS);
++  let audioAt = 0;
++  for (let n = 0; n < frames; n++) {
++    const at = (n * FRAME_TICKS) / 90_000;
++    if (n % 3 === 0) {
++      out.push(packetize(PID_PAT, patSection([[SERVICE, PMT_PID]])));
++      out.push(
++        packetize(
++          PMT_PID,
++          programMap(SERVICE, VIDEO_PID, [
++            [0x02, VIDEO_PID],
++            [0x0f, AUDIO_PID],
++          ]),
++        ),
++      );
++    }
++    if (!inHole(hole, at))
++      put(VIDEO_PID, pes(0xe0, BASE + n * FRAME_TICKS, mpeg2Frame(n)));
++    // 音声の物差しは穴の中でも進める (欠けるのはパケットだけ)
++    for (; audioAt / 90_000 <= at; audioAt += AUDIO_TICKS)
++      if (!inHole(audioHole ?? hole, audioAt / 90_000))
++        put(AUDIO_PID, pes(0xc0, BASE + audioAt, silentAac()));
++  }
++  return concatBytes(out);
++}
++
++async function scan(data: Uint8Array, name: string) {
++  const path = join(dir, name);
++  writeFileSync(path, data);
++  return scanTimelineHoles(path);
++}
++
++describe("PTS の穴を探す", () => {
++  test("穴が無ければ何も見つからない", async () => {
++    expect(await scan(recording(4), "none.ts")).toEqual({
++      holes: [],
++      rewind: false,
++    });
++  });
++
++  test("映像と音声が一緒に欠けると、穴として数える", async () => {
++    const result = await scan(recording(8, { from: 2, seconds: 4 }), "both.ts");
++    expect(result.rewind).toBe(false);
++    // 映像と音声で 1 つずつ。位置と長さはほぼ 2 秒・4 秒
++    expect(result.holes.length).toBe(2);
++    for (const hole of result.holes) {
++      expect(hole.at).toBeGreaterThan(1.9);
++      expect(hole.at).toBeLessThan(2.1);
++      expect(hole.seconds).toBeGreaterThan(3.9);
++      expect(hole.seconds).toBeLessThan(4.1);
++    }
++  });
++
++  test("音声だけ欠けても数える", async () => {
++    const result = await scan(
++      recording(8, undefined, { from: 2, seconds: 4 }),
++      "audio.ts",
++    );
++    expect(result.holes.length).toBe(1);
++    expect(result.holes[0]!.seconds).toBeGreaterThan(3.9);
++  });
++
++  test("小さい飛び (1 秒) は穴にしない", async () => {
++    const result = await scan(
++      recording(8, { from: 2, seconds: 1 }),
++      "small.ts",
++    );
++    expect(result.holes).toEqual([]);
++    expect(result.rewind).toBe(false);
++  });
++
++  test("大きく巻き戻ると、保持できないと分かる", () => {
++    const tracker = new TimelineHoleTracker();
++    const data = recording(4);
++    for (let at = 0; at + 188 <= data.length; at += 188)
++      tracker.feed(data.subarray(at, at + 188));
++    // 巻き戻しは、時刻を戻した PES を直接流して確かめる
++    const back = new TimelineHoleTracker();
++    const head = recording(2, undefined);
++    for (let at = 0; at + 188 <= head.length; at += 188)
++      back.feed(head.subarray(at, at + 188));
++    const { packets } = packetizePes(
++      VIDEO_PID,
++      pes(0xe0, BASE - 60 * 90_000, mpeg2Frame(0)),
++      0,
++      null,
++    );
++    for (let at = 0; at + 188 <= packets.length; at += 188)
++      back.feed(packets.subarray(at, at + 188));
++    expect(back.result().rewind).toBe(true);
++    expect(tracker.result().rewind).toBe(false);
++  });
++});
